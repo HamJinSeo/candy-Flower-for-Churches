@@ -1,0 +1,1261 @@
+<!--
+=====================================================================
+ 캔디플라워 도매 주문 시스템 v3 수정 안내서  (Ctrl+F 로 아래 [검색어]를 찾으세요)
+=====================================================================
+ ★ 이 파일 하나가 사이트 전체입니다. (로그인·가입 / 주문 / 내 주문 / 주문안내 / 관리자 화면을 JS가 전환)
+ ★ 디자인은 index_수정.html(캔디플라워 홈페이지)과 같은 색·글꼴·로고·헤더를 씁니다.
+
+ [검색어]              [무엇을 바꾸나]
+ -------------------   ------------------------------------------------
+ 설정 CONFIG           ★ 가게이름·전화·카톡·계좌·배송방식·배송비·결제조건·관리자주소 (가장 자주 수정)
+ 색상 팔레트           :root  전체 색, 글꼴 (index_수정.html 과 같은 값)
+ 헤더                  맨 위 로고 줄 (사진 위 투명 → 스크롤하면 흰 칸), 3줄 메뉴
+ 로고                  꽃 모양 로고 (symbol cfLogo) — 좌표는 고치지 마세요
+ 로딩 화면             처음 들어올 때 나오는 원형 엠블럼 로딩 (속도 = CONFIG.LOADING_MS)
+ 메인 사진             로그인 화면 큰 사진 (CONFIG.HERO_PHOTO)
+ 샘플 상품 DEMO        처음 들어있는 예시 상품·거래처 (실제 상품은 관리자 화면에서 입력)
+ 상품 카드             상품 카드 모양·수량 버튼 크기
+ 주문 요약 패널        PC 오른쪽 고정 패널 / 폰 아래 고정 바·시트
+ 모바일                @media (max-width:760px)  폰 화면 전용 설정
+ 푸터                  맨 아래 검은 칸 (대표자·전화·SNS)
+ 보안                  비밀번호 암호화·관리자 숨김 주소·잠금·자동 로그아웃
+ 저장                  load() / save()  ← 서버(Firebase 등)로 바꿀 때 고칠 곳
+ 주문 확인             validateOrder() 주문 전 검사 규칙(최소수량·재고·날짜)
+ 관리자                관리자 화면 (집계 / 주문서 / 상품 / 거래처 / 설정)
+ --- v5 에서 추가된 구역 ---
+ 사진 처리             사진 줄이기·저장·지연 로딩 (compressImage / photoCache)
+ 사진 소식             인스타형 피드: 글·좋아요·댓글·조회수 (feedHTML / postHTML / toggleLike ...)
+ 사진 소식 스타일      피드 카드 모양
+ 문자 문의             sms:/tel: 버튼 (smsBtn / telBtn / inquiryText) — 번호는 관리자 설정에서 입력
+ 입금계좌              bankPlain()/bankHTML() — 관리자 설정 > 입금 계좌에서 입력, CONFIG.PREPAY_NOTICE = 선금 안내 문구
+ 재고 되돌리기         주문 보관/취소/재고 되돌리기 버튼 처리 (data-act: archive / restock / admincancel)
+ 주문 확인             주문번호 순번·재고·가격 확인은 submit 처리의 runTransaction 안에 있습니다
+ --- v7 (교회 전용) 에서 추가·변경된 구역 ---
+ 교회 가입             authHTML() 안의 join / data-act="join" 처리: 교회명·담당자(부서/직분)·연락처(=로그인 아이디)·등록번호(선택)·가입 용도
+ 리본 카드 문구        관리자 > 상품 > "🎀 리본·카드 문구 입력 사용" 체크(f_ribbon) / 주문 요약의 리본·카드 입력칸(data-msg)
+ 사용처                CONFIG.USE_TYPES(선택 목록) / sumHTML 의 fUse·fUseD / validateOrder() 의 사용처 검사
+ 분류별 할인           catRate() · cartLines() · totals() / 관리자 > 설정 > "분류별 할인율"
+ 영수증                CONFIG.RECEIPT_TYPES / rcError() / sumHTML 의 fRc·fRcNo·fRcMail
+ 안내 문구             TXT() / 관리자 > 설정 > "구매자 안내 문구" (할인·운영 목적·영수증, 서버 public/texts 문서에 저장)
+ 문자 알림             smsOrderBtn()(주문 완료 화면 sms: 버튼) / newOrderAlert()(관리자 새 주문 알림) / [자동 문자 연동 위치]
+=====================================================================
+-->
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow"><!-- 검색에 노출 안 됨 (지정 거래처 전용) -->
+<title>Candy FLOWER | 교회 꽃 주문</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- [웹폰트] index_수정.html 과 같은 글꼴: Noto Sans KR(본문) / Noto Serif KR(제목·로고) / Playfair Display(영문 포인트) -->
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
+<style>
+/* =========================================================
+   [색상 팔레트]  ← 검색어: 색상 팔레트   (index_수정.html 과 같은 값)
+   --accent = 버튼/강조(진한 장미색), --bg = 배경, --ink = 글자색, --line = 테두리, --gold = 금색 포인트
+   ========================================================= */
+:root{
+  --bg:#FAFAF8; --bg-soft:#F1EEE7; --ink:#1A1A1A; --ink-soft:#55524C; --line:#E5E2DC;
+  --accent:#7A2E3C; --accent-soft:#F4E3E3; --sage:#8A9A6B; --white:#fff; --gold:#dcc08a;
+  --font-display:'Noto Serif KR',serif;
+  --font-body:'Noto Sans KR','Pretendard',-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;
+  --container:1200px; --radius:2px; --ease:cubic-bezier(.22,.61,.36,1);
+  /* [수정:글씨크기] 본문 기본 글씨 크기. 어르신 고객이 많으면 18px 이상 권장 */
+  --fs:17px;
+  --safe-b:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;overflow-x:hidden;width:100%;-webkit-text-size-adjust:100%}
+body{margin:0;width:100%;background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:var(--fs);-webkit-font-smoothing:antialiased;line-height:1.55;overflow-x:hidden;word-break:keep-all;overflow-wrap:break-word}
+img{max-width:100%;display:block} a{color:inherit;text-decoration:none} button{font-family:inherit;cursor:pointer}
+.serif{font-family:var(--font-display)}
+.eyebrow{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--accent);font-weight:600;margin:0 0 10px;font-family:'Playfair Display','Noto Serif KR',serif}
+h2{font-family:var(--font-display);font-weight:600;font-size:1.35em;margin:0 0 14px}
+.small{font-size:.8em;color:var(--ink-soft)} .hide{display:none!important} .r{text-align:right}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* 로고 색 (꽃 = lg-main, 리본 = lg-accent). 아래 .header 와 로딩 화면에서 바꿉니다 */
+.lg-main{fill:var(--lg-main,#9D3C51)} .lg-accent{fill:var(--lg-accent,#E491A4)}
+
+/* =========================================================
+   [헤더]  ← 검색어: 헤더      사진 위에서는 투명(흰 로고), 스크롤하면 흰 칸(장미색 로고)
+   높이 = .header-inner 의 height(64px).  로고 크기 = .logo-svg 의 height (PC 50px / 폰 42px)
+   ========================================================= */
+.header{position:fixed;left:0;right:0;top:0;z-index:500;border-bottom:1px solid transparent;transition:border-color .5s var(--ease)}
+.header::before{content:"";position:absolute;inset:0;z-index:-1;opacity:0;background:rgba(250,250,248,.9);-webkit-backdrop-filter:blur(16px) saturate(1.2);backdrop-filter:blur(16px) saturate(1.2);transition:opacity .5s var(--ease)}
+.header.solid,.header.open{border-bottom-color:var(--line)} .header.solid::before,.header.open::before{opacity:1}
+.header-inner{max-width:var(--container);margin:0 auto;height:64px;padding:0 16px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.logo{display:flex;align-items:center;gap:10px;line-height:1;font-family:var(--font-display);font-size:clamp(18px,1.1vw + 15px,22px);font-weight:700;letter-spacing:.08em;--lg-main:#fff;--lg-accent:rgba(255,255,255,.72)}
+.header.solid .logo,.header.open .logo{--lg-main:#9D3C51;--lg-accent:#E491A4}
+.logo-svg{display:block;height:50px;width:auto;filter:drop-shadow(0 1px 10px rgba(0,0,0,.4));transition:filter .5s}
+.header.solid .logo-svg,.header.open .logo-svg{filter:none}
+.logo-text{color:var(--lg-main);white-space:nowrap;transform:translateY(-3px);transition:color .5s}
+.header-actions{display:flex;align-items:center;gap:6px}
+.icon-btn{position:relative;width:42px;height:42px;border:0;border-radius:50%;background:transparent;color:#fff;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 1px 6px rgba(0,0,0,.45));transition:color .5s,background .2s}
+.header.solid .icon-btn,.header.open .icon-btn{color:var(--ink);filter:none} .icon-btn:hover{background:rgba(255,255,255,.18)} .header.solid .icon-btn:hover{background:var(--bg-soft)}
+.icon-btn .cnt{position:absolute;top:2px;right:0;min-width:18px;height:18px;border-radius:9px;background:var(--accent);color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 4px}
+.burger{width:20px;height:14px;position:relative;display:block}
+.burger::before,.burger::after,.burger i{content:"";position:absolute;left:0;right:0;height:1.6px;background:currentColor;transition:transform .3s,opacity .3s}
+.burger::before{top:0}.burger i{top:6px}.burger::after{bottom:0}
+.header.open .burger::before{transform:translateY(6px) rotate(45deg)}.header.open .burger i{opacity:0}.header.open .burger::after{transform:translateY(-6px) rotate(-45deg)}
+/* [메뉴 목록] 3줄 메뉴를 누르면 열리는 서랍. 항목은 아래 JS 의 menuHTML() 에서 고칩니다 */
+.gnb{position:fixed;top:64px;right:0;bottom:0;width:min(420px,100%);background:var(--bg);padding:12px 28px 28px;transform:translateX(100%);transition:transform .3s var(--ease);z-index:400;overflow-y:auto;box-shadow:-24px 0 40px -30px rgba(0,0,0,.35);visibility:hidden}
+.gnb.is-open{transform:none;visibility:visible}
+.gnb a,.gnb button.mi{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);font-size:17px;padding:18px 2px;color:var(--ink);position:relative;transition:color .2s,background .2s,padding .2s}
+.gnb a:hover,.gnb button.mi:hover{color:var(--accent);background:var(--accent-soft);padding-left:14px}
+.scrim{position:fixed;inset:0;background:rgba(20,15,15,.45);z-index:300;opacity:0;pointer-events:none;transition:opacity .25s}.scrim.on{opacity:1;pointer-events:auto}
+
+/* =========================================================
+   [로딩 화면]  ← 검색어: 로딩 화면   (index_수정.html 의 프리미엄 로딩을 간단히 옮김)
+   금색 글씨 = --gold,  원 테두리 색 = #ecc9b4,  속도 = CONFIG.LOADING_MS
+   ========================================================= */
+#preloader{position:fixed;inset:0;z-index:2000;background:radial-gradient(ellipse at center,#2a1a1d 0%,#0b0808 100%);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;transition:opacity .8s var(--ease),visibility .8s}
+#preloader.done{opacity:0;visibility:hidden;pointer-events:none}
+.pl-center{display:flex;flex-direction:column;align-items:center;text-align:center}
+.pl-emblem{position:relative;width:clamp(128px,22vh,176px);height:clamp(128px,22vh,176px);border-radius:50%;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 38%,rgba(48,32,32,.72),rgba(20,12,12,.86));box-shadow:0 10px 40px rgba(0,0,0,.45);--lg-main:url(#plGrad);--lg-accent:#e8b4ae;margin-bottom:26px;animation:plIn 1s var(--ease) both}
+.pl-emblem svg.rg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.pl-emblem circle{fill:none;stroke:#ecc9b4;stroke-width:1.1;stroke-dasharray:306;stroke-dashoffset:306;transform:rotate(-90deg);transform-origin:50px 50px;animation:plDraw 1.6s cubic-bezier(.5,0,.2,1) .15s forwards}
+.pl-emblem .lg{height:52%;width:auto}
+@keyframes plDraw{to{stroke-dashoffset:0}} @keyframes plIn{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:none}}
+.pl-title{margin:0;font-family:'Playfair Display','Noto Serif KR',serif;font-size:clamp(34px,8vw,64px);font-weight:500;line-height:1.05}
+.pl-title span:first-child{font-size:.8em;display:block}
+.pl-title span:last-child{display:block;font-style:italic;font-weight:400;letter-spacing:.07em;background:linear-gradient(180deg,#fff,#f8dde3 55%,#e7b3bf);-webkit-background-clip:text;background-clip:text;color:transparent}
+.pl-badge{margin-top:22px;display:flex;align-items:center;gap:14px;font-family:'Playfair Display','Noto Serif KR',serif;font-size:clamp(10px,2.6vw,14px);letter-spacing:.34em;color:var(--gold);animation:plIn 1s ease 1s both}
+.pl-badge::before,.pl-badge::after{content:"";width:clamp(26px,8vw,90px);height:1px}
+.pl-badge::before{background:linear-gradient(90deg,rgba(220,192,138,.1),var(--gold))}.pl-badge::after{background:linear-gradient(270deg,rgba(220,192,138,.1),var(--gold))}
+.pl-sub{margin:16px 0 0;font-size:14px;letter-spacing:.26em;color:rgba(255,255,255,.9)}
+.pl-bottom{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;gap:20px;padding:0 5vw calc(34px + var(--safe-b))}
+.pl-count{font-family:'Playfair Display',serif;font-size:clamp(36px,5vw,60px);line-height:1}.pl-count small{font-size:.32em;margin-left:4px;color:rgba(255,255,255,.7)}
+.pl-bar{flex:1;height:1px;background:rgba(255,216,200,.25)}.pl-bar span{display:block;height:100%;width:0;background:linear-gradient(90deg,rgba(255,200,180,.3),#ffe3d4)}
+.pl-note{font-family:'Playfair Display',serif;font-size:11px;letter-spacing:.34em;color:rgba(255,255,255,.7);white-space:nowrap;text-transform:uppercase}
+@media (max-width:760px){.pl-note{display:none}}
+
+/* =========================================================
+   [메인 사진]  ← 검색어: 메인 사진    로그인 화면 큰 배너. 사진은 CONFIG.HERO_PHOTO (비우면 장미색 그라데이션)
+   높이 = min-height (PC 520px / 폰 460px)
+   ========================================================= */
+.hero{position:relative;min-height:520px;padding:110px 18px 70px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#fff;background:linear-gradient(135deg,#3a1520,var(--accent) 60%,#a65468) center/cover}
+.hero::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,8,8,.55),rgba(10,8,8,.15) 40%,rgba(10,8,8,.55))}
+.hero>*{position:relative}
+.hero .eyebrow{color:var(--gold)} .hero h1{margin:0;font-family:'Playfair Display','Noto Serif KR',serif;font-weight:500;font-size:clamp(40px,8vw,80px);line-height:1.05}
+.hero h1 em{display:block;font-weight:400;letter-spacing:.07em}
+.hero p{margin:18px 0 0;font-size:clamp(14px,2vw,18px);opacity:.95;max-width:520px}
+.hero .gold{width:46px;height:1px;background:var(--gold);margin:18px auto 0}
+
+/* ---- 공통 컴포넌트 ---- */
+.wrap{max-width:var(--container);margin:0 auto;padding:0 16px}
+.sub-top{padding-top:84px} /* 헤더 아래 여백 */
+.card{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:20px;margin-bottom:16px}
+.card.pad0{padding:0;overflow:hidden}
+/* [수정:버튼크기] 모든 버튼의 높이·모양 (min-height = 높이) */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:52px;padding:0 22px;border:1px solid var(--accent);border-radius:var(--radius);background:var(--accent);color:#fff;font-size:1em;font-weight:600;letter-spacing:.02em;cursor:pointer;transition:background .2s,color .2s,transform .1s}
+.btn:hover{background:#63232f}.btn:active{transform:scale(.985)}.btn[disabled]{opacity:.45;cursor:not-allowed}
+.btn.ghost{background:#fff;color:var(--accent)}.btn.ghost:hover{background:var(--accent-soft)}
+.btn.gray{background:#8a8185;border-color:#8a8185}.btn.sm{min-height:42px;padding:0 14px;font-size:.88em}
+.full{width:100%}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row>*{flex:1 1 140px}
+label{display:block;font-weight:600;font-size:.82em;color:var(--ink-soft);margin:2px 0}
+input,select,textarea{width:100%;font:inherit;padding:13px;border:1px solid var(--line);border-radius:var(--radius);background:#fff;margin:4px 0 12px}
+input:focus,textarea:focus,select:focus{outline:0;border-color:var(--accent)}
+input[type=checkbox],input[type=radio]{width:24px;height:24px;margin:0;accent-color:var(--accent);flex:none}
+.chk{display:flex;gap:10px;align-items:center;margin:6px 0 12px;font-size:.92em}
+.err{color:#b3123a;font-size:.85em;min-height:1.3em;margin:-6px 0 8px}
+.tag{display:inline-block;padding:2px 10px;border-radius:20px;background:var(--accent-soft);color:var(--accent);font-size:.72em;font-weight:700;vertical-align:middle}
+.tag.ok{background:#e6f0dc;color:#4d6a2c}.tag.no{background:#eee;color:#777}.tag.wait{background:#fff3d6;color:#9a6b00}
+.notice{background:#fbf6e8;border:1px solid var(--gold);padding:14px 16px;margin-bottom:16px;white-space:pre-wrap}.notice.closed{background:var(--accent-soft);border-color:var(--accent)}
+table{width:100%;border-collapse:collapse;font-size:.9em}th,td{border-bottom:1px solid var(--line);padding:10px 4px;text-align:left;vertical-align:top}th{color:var(--ink-soft);font-weight:600;font-size:.85em}
+.tabs{display:flex;gap:6px;margin:0 0 14px;overflow-x:auto;padding-bottom:2px}.tabs button{flex:none;min-height:44px;padding:0 16px;border:1px solid var(--accent);background:#fff;color:var(--accent);font-weight:600;border-radius:var(--radius)}.tabs button.on{background:var(--accent);color:#fff}
+.auth{max-width:460px;margin:-48px auto 40px;position:relative;z-index:2}
+.auth .seg{display:flex;margin-bottom:16px;border:1px solid var(--accent)}.auth .seg button{flex:1;min-height:48px;border:0;background:#fff;color:var(--accent);font-weight:600}.auth .seg button.on{background:var(--accent);color:#fff}
+.toast{position:fixed;left:50%;bottom:calc(96px + var(--safe-b));transform:translate(-50%,20px);background:#1a1a1a;color:#fff;padding:12px 20px;border-radius:var(--radius);font-size:.9em;z-index:1500;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;max-width:88vw;text-align:center}.toast.on{opacity:1;transform:translate(-50%,0)}
+
+/* =========================================================
+   [상품 카드]  ← 검색어: 상품 카드
+   카드 사진 비율 = .pimg aspect-ratio (4/3),  [수량버튼] = .qty button 의 width/height
+   ========================================================= */
+.filters{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:16px}.filters input{flex:1 1 220px;margin:0}
+.chips{display:flex;gap:6px;flex-wrap:wrap}.chips button{min-height:40px;padding:0 16px;border:1px solid var(--line);background:#fff;border-radius:20px;color:var(--ink-soft);font-weight:500}.chips button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.shop-wrap{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:24px;align-items:start;padding-bottom:40px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px}
+.pc{background:#fff;border:2px solid var(--line);border-radius:var(--radius);overflow:hidden;transition:border-color .2s,box-shadow .2s;display:flex;flex-direction:column}.pc.sel{border-color:var(--accent);box-shadow:0 6px 24px -14px rgba(122,46,60,.5)}.pc.off{opacity:.55}
+.pimg{display:flex;width:100%;aspect-ratio:4/3;object-fit:contain;background:#f6f3ee;align-items:center;justify-content:center;--lg-main:#e6d3d3;--lg-accent:#f0e0e0}   /* contain = 사진이 잘리지 않고 통째로 보임 */
+.pimg svg{height:46%;width:auto}img.pimg{display:block}.pimg.auto{aspect-ratio:auto;height:auto;max-height:340px}
+.pprev{max-width:280px;margin:6px 0 10px;border:1px solid var(--line);background:#f6f3ee}
+.pbody{padding:14px;display:flex;flex-direction:column;flex:1}.pcat{font-size:11px;letter-spacing:.14em;color:var(--accent);font-weight:600}.pname{font-family:var(--font-display);font-size:1.15em;font-weight:600;margin:2px 0}
+.price{color:var(--accent);font-weight:700;font-size:1.1em}.tags{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 0}
+.qty{display:flex;align-items:stretch;margin-top:auto;padding-top:12px;border:1px solid transparent;position:relative}.qty button{width:64px;min-height:56px;border:0;background:var(--bg-soft);font-size:1.7em;color:var(--accent);line-height:1}.qty button:active{background:var(--accent-soft)}
+.qty button{width:64px;min-height:56px;border:0;background:var(--bg-soft);font-size:1.7em;color:var(--accent);line-height:1}.qty button:active{background:var(--accent-soft)}
+.qty input{flex:1;min-width:0;margin:0;border:0;text-align:center;font-size:1.5em;font-weight:700;border-radius:0}
+
+/* =========================================================
+   [주문 요약 패널]  ← 검색어: 주문 요약 패널
+   PC(761px~): 오른쪽에 따라다니는 패널 / 폰: 아래 고정 바(.bar) + 위로 올라오는 시트(#sum.open)
+   ========================================================= */
+#sum{position:sticky;top:80px;background:#fff;border:1px solid var(--line);padding:20px;max-height:calc(100vh - 100px);overflow-y:auto}
+.sum-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}.sum-head .x{display:none;border:0;background:none;font-size:28px;line-height:1;color:var(--ink-soft)}
+.sl{display:flex;gap:8px;padding:9px 0;border-bottom:1px solid var(--line);font-size:.92em}.sl .n{flex:1}.sl button{border:0;background:none;color:#999;font-size:20px;padding:0 6px}
+.tot{display:flex;justify-content:space-between;padding:6px 0}.tot.big{font-size:1.25em;font-weight:700;color:var(--accent);border-top:2px solid var(--ink);margin-top:6px;padding-top:12px}
+.ships{display:grid;gap:8px;margin:4px 0 12px}.ship{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);padding:10px 12px;font-weight:500;font-size:.95em;cursor:pointer}.ship small{display:block;color:var(--ink-soft);font-weight:400}.ship:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
+.terms{background:var(--bg-soft);padding:10px 12px;font-size:.82em;color:var(--ink-soft);margin:6px 0 12px;white-space:pre-wrap}
+/* [v7 리본·카드 문구 입력칸 모양]  ← 검색어: msgbox   글씨 크기 = font-size / 칸 안쪽 여백 = padding */
+.msgbox{margin-top:6px}.msgbox label{font-size:.85em;margin:6px 0 2px;display:block}.msgbox input{font-size:.9em;padding:8px;margin:0 0 4px}
+.bar{display:none;position:fixed;left:0;right:0;bottom:0;z-index:450;background:#fff;border-top:2px solid var(--accent);padding:10px 14px calc(10px + var(--safe-b));box-shadow:0 -6px 18px rgba(0,0,0,.08)}.bar .in{display:flex;align-items:center;gap:12px}.bar .t{flex:1;line-height:1.2}
+
+/* ---- 관리자 / 기타 ---- */
+.pgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.foot{background:#111;color:#aaa;padding:3rem 1rem;font-size:.78rem;line-height:1.7}.foot .in{max-width:var(--container);margin:0 auto;display:flex;gap:40px;flex-wrap:wrap;justify-content:space-between}.foot b{color:#fff}.foot a{display:block;color:#aaa;margin-bottom:6px}.foot a:hover{color:#fff}
+.foot .logo{color:#fff;font-size:1.1rem;--lg-main:#fff;--lg-accent:rgba(255,255,255,.7);margin-bottom:10px}.foot .logo-svg{height:34px;filter:none}.foot .logo-text{transform:none}
+#printbox{display:none}
+@media print{
+  .header,.gnb,.scrim,.bar,.noprint,.foot,#preloader,.toast,.hero,#sum{display:none!important}
+  body{background:#fff;font-size:12pt}.sub-top{padding-top:0}.card{border:1px solid #bbb}
+  body.printing #app{display:none}body.printing #printbox{display:block;padding:10mm}
+}
+/* =========================================================
+   [모바일]  ← 검색어: 모바일      폰 화면(760px 이하) 전용
+   ========================================================= */
+@media (max-width:760px){
+  :root{--fs:18px}
+  .logo-svg{height:42px}.gnb{top:60px;width:100%}.header-inner{height:60px}
+  .hero{min-height:460px;padding-top:100px}
+  .shop-wrap{display:block}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.pbody{padding:10px}.pname{font-size:1.02em}.qty button{width:48px}.qty input{font-size:1.25em}
+  body.shop-page{padding-bottom:calc(84px + var(--safe-b))}
+  .bar{display:block}
+  /* 폰: 주문 요약이 아래에서 올라오는 시트가 됩니다 */
+  #sum{position:fixed;left:0;right:0;bottom:0;top:auto;z-index:600;max-height:88vh;border-radius:14px 14px 0 0;transform:translateY(105%);transition:transform .3s var(--ease);padding-bottom:calc(20px + var(--safe-b))}
+  #sum.open{transform:none}.sum-head .x{display:block}
+  .toast{bottom:calc(100px + var(--safe-b))}
+  .foot .in{gap:24px}
+}
+@media (max-width:380px){.grid{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* =========================================================
+   [사진 소식 스타일]  ← 검색어: 사진 소식 스타일   인스타그램 형태
+   · 피드 가로폭 = .feedwrap 의 max-width (PC 540px, 폰은 화면 가득)
+   · 사진은 잘리지 않습니다(object-fit:contain). 비율은 글을 올릴 때 선택(원본/1:1/4:5/4:3)
+   · 사진이 너무 길어지지 않게 .fimg.auto 의 max-height(640px)로 제한
+   ========================================================= */
+.feedwrap{max-width:540px;margin:0 auto}
+.post{background:#fff;border:1px solid var(--line);border-radius:8px;margin-bottom:22px;overflow:hidden}
+.phead{display:flex;align-items:center;gap:10px;padding:10px 12px}
+.av{width:38px;height:38px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#e491a4,var(--accent));color:#fff;font-weight:700}
+.av.admin{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--gold)}
+.pmeta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;line-height:1.2;min-width:0}.pmeta b{font-size:.95em}.ptime{color:#8a8185;font-size:.78em}
+.lnk{border:0;background:none;color:var(--ink-soft);font-size:.8em;padding:6px 8px;min-height:36px;margin-left:auto}
+.pwrap{position:relative;background:#f4f1ec}
+.fimg{display:block;width:100%;object-fit:contain;background:#f4f1ec;--lg-main:#e6d3d3;--lg-accent:#f0e0e0}
+.fimg.ph{display:flex;align-items:center;justify-content:center}.fimg.ph svg{height:30%;width:auto}
+.fimg.auto{aspect-ratio:auto;height:auto;max-height:640px}
+.bigheart{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:0}
+.bigheart svg{width:88px;height:88px;fill:#fff;stroke:#fff;filter:drop-shadow(0 2px 10px rgba(0,0,0,.45))}
+.pwrap.pop .bigheart{animation:hpop .7s ease}
+@keyframes hpop{0%{opacity:0;transform:scale(.4)}25%{opacity:1;transform:scale(1.1)}70%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1)}}
+.pact{display:flex;align-items:center;gap:2px;padding:4px 6px}
+.abtn{display:inline-flex;align-items:center;gap:4px;border:0;background:none;color:var(--ink);padding:8px;min-height:44px;min-width:44px;justify-content:center;font-size:.9em}
+.abtn svg{display:block}.abtn.like.on{color:#e0245e}.abtn.like.on svg{fill:#e0245e}.abtn.eye{margin-left:auto;color:var(--ink-soft)}
+.plikes{padding:0 14px 4px;font-weight:700;font-size:.9em;min-height:4px}
+.pcap{padding:0 14px 6px;margin:0;white-space:pre-wrap;font-size:.95em}
+.cmlink{border:0;background:none;color:#8a8185;padding:4px 14px 8px;font-size:.88em;text-align:left;min-height:32px}
+.pviews{padding:0 14px 8px}.pcm{padding:4px 14px 8px}.cmt{padding:3px 0;font-size:.92em}
+.cin{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);padding:4px 10px}
+.cin input{border:0;margin:0;padding:12px 4px;flex:1;min-width:0}.cin input:focus{outline:0}
+.cin .pbtn{border:0;background:none;color:var(--accent);font-weight:700;min-height:40px;padding:0 8px}
+.fpick{display:flex;align-items:center;justify-content:center;gap:8px;min-height:54px;border:2px dashed var(--line);cursor:pointer;color:var(--accent);font-weight:600;margin:8px 0}
+.fprevbox{background:#f4f1ec;margin:0 0 10px;max-width:320px}.fprevbox img{display:block;width:100%;height:100%;object-fit:contain}
+@media (max-width:760px){.feedwrap{max-width:100%}.post{border-left:0;border-right:0;border-radius:0}}
+</style>
+</head>
+<body>
+<!-- ★ [로고]  ← 검색어: 로고   꽃 모양 로고 한 벌(헤더·로딩·푸터가 같이 씁니다). 아래 긴 숫자는 좌표라 고치지 마세요 -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs><linearGradient id="plGrad" gradientUnits="userSpaceOnUse" x1="50" y1="38" x2="150" y2="134"><stop offset="0" stop-color="#fbe7dc"/><stop offset="1" stop-color="#e9b8a4"/></linearGradient></defs><symbol id="cfLogo" viewBox="28 36 126 163"><path class="lg-main" d="M115.42,133.25 L110.02,133.29 L107.94,133.1 L107.1,132.68 L106.79,131.92 L106.79,130.74 L107.52,126 L107.79,125.2 L108.43,124.72 L113.9,123.21 L121.14,120.32 L126.85,117.32 L132.18,113.7 L136.03,110.37 L138.72,106.96 L139.52,105.36 L140.13,103.35 L140.49,101.44 L140.44,99.95 L140.1,98.34 L139.52,96.81 L139.12,96.27 L138.55,96.12 L133.4,99.31 L129.69,101.28 L125.36,102.96 L121.32,104.11 L116.74,104.89 L112.41,105.22 L109.88,105.02 L105.97,104.03 L105.2,104.12 L104.64,104.71 L103.26,107.53 L101.73,110.1 L98.77,114.26 L94.54,118.72 L91.16,121.65 L90.81,122.29 L90.97,122.7 L91.65,123.18 L94.74,124.3 L99.01,125.13 L102.68,125.46 L103.1,125.94 L102.75,126.75 L101.39,127.91 L98.77,129.66 L97.57,130.24 L96.73,130.32 L92.57,128.05 L88.02,124.44 L87.69,123.65 L87.62,122.47 L87.74,120.98 L88.09,120.04 L92.38,116.91 L95.35,114.16 L99.27,109.43 L102.06,104.81 L102.74,103.32 L102.88,102.47 L101.62,99.51 L101.46,98.33 L101.54,96.99 L102.42,94.79 L103.18,93.87 L104.11,93.12 L105.59,92.51 L106.64,92.8 L110.78,97.88 L112.34,99.28 L113.97,100.35 L116.91,101.43 L119.87,101.82 L122.11,101.6 L125.04,100.99 L126.88,100.36 L129.47,99.16 L133.57,96.41 L135.74,94.14 L136.51,92.92 L136.39,91.99 L135.53,90.79 L132.95,88.07 L131.05,86.37 L126.73,83.4 L124.21,82.08 L121.72,81.05 L118.82,80.27 L117.24,80.16 L116.63,80.48 L115.25,82.03 L114.09,82.96 L112.74,83.6 L111.28,83.89 L110.09,83.87 L108.79,83.55 L107.71,83.04 L106.95,82.38 L106.7,81.47 L107.34,77.84 L107.75,77.27 L110.8,74.63 L112.67,72.12 L113.69,69.31 L113.85,66.33 L113.02,62.53 L112.2,60.61 L111.15,58.79 L109.67,56.71 L108.07,54.94 L106.37,53.47 L104.74,52.46 L104.21,52.41 L103.59,52.68 L101.9,54.36 L99.56,57.48 L97.25,61.33 L96.72,62.56 L96.62,63.41 L97.96,66.5 L98.1,67.83 L97.98,69.01 L97.55,70.12 L96.72,71.36 L95.65,72.4 L94.51,73.1 L93.39,73.39 L92.49,73.07 L89.35,68.73 L87.75,67.16 L86.07,65.91 L83.24,64.55 L80.17,63.92 L78.07,63.93 L75.85,64.25 L73.82,64.76 L71.72,65.57 L67.4,67.96 L65.75,69.26 L64.04,70.94 L62.6,72.67 L61.4,74.56 L60.34,76.72 L59.47,79.11 L59.11,80.56 L59.13,81.42 L59.51,82.19 L60.39,83.2 L62.71,85.32 L66.06,87.86 L69.31,89.72 L72.16,91.06 L74.74,91.85 L76.64,92.11 L77.32,91.92 L79.95,90.53 L81.11,90.3 L82.3,90.33 L83.72,90.77 L85,91.53 L85.71,92.42 L85.7,93.19 L84.86,94.16 L83.07,95.24 L76.69,98.24 L75.47,98.47 L75.07,98.22 L74.91,97.75 L75.35,95.17 L75,94.4 L69.53,92.5 L67.05,91.44 L62.66,88.85 L59.34,86.34 L58.72,86.22 L58.44,86.69 L58.38,87.54 L58.68,92.48 L59.55,97.5 L61.5,104.57 L61.48,105.55 L61,106.24 L60.05,106.95 L52.02,111.63 L50.8,111.92 L50.08,111.38 L49.01,108.45 L47.89,103.63 L47.43,99.61 L47.47,95.27 L47.96,91.4 L48.97,87.48 L50.01,84.51 L52.47,79.55 L52.69,78.58 L52.38,77.63 L49.95,73.33 L48.4,69.11 L47.61,64.38 L47.82,60.65 L48.38,58.01 L49.08,55.87 L50.01,53.83 L51.31,51.64 L52.76,49.73 L54.44,48.01 L56.37,46.35 L58.45,44.88 L60.92,43.46 L63.51,42.27 L66.46,41.17 L69.78,40.23 L75.24,39.3 L82.43,39.21 L84.97,39.48 L88.65,40.18 L93.36,41.68 L96.93,43.23 L100.56,45.35 L103.77,47.53 L104.55,47.74 L105.3,47.42 L108.45,44.89 L110.8,43.28 L113.68,41.67 L116.55,40.37 L119.11,39.54 L122.05,38.93 L125.33,38.58 L127.73,38.54 L130.71,38.83 L133.05,39.36 L135.75,40.26 L138.04,41.36 L140.52,43.04 L142.77,45.03 L144.51,46.89 L146.2,49.18 L148.94,54.17 L150.68,59.12 L151.84,65.45 L152.04,70.09 L151.7,73.52 L150.87,77.48 L150.12,79.92 L148.75,83.24 L146.3,87.53 L144.22,90.29 L142.24,92.52 L141.89,93.26 L142.1,94.2 L144.82,99.71 L145.89,103.6 L146.17,106.59 L146.15,108.83 L145.8,111.35 L144.99,114.08 L143.35,117.45 L140.55,121.33 L137.34,124.48 L133.59,127.22 L129.81,129.36 L125.09,131.29 L120.76,132.49Z M138.86,88.88 L139.44,88 L140.41,84.85 L141.07,79.65 L141.01,74.71 L140.26,69.21 L138.39,62.27 L136.48,57.22 L134.38,52.91 L131.56,48.66 L129.31,46.26 L126.98,44.64 L123.9,43.47 L121.38,43.2 L118.42,43.58 L115.14,44.64 L111.55,46.5 L107.91,48.88 L107.15,49.69 L107.18,50.42 L110.46,54.06 L112.88,57.31 L114.68,60.42 L116.51,64.52 L117.64,68.56 L118.11,71.66 L118.21,74.21 L117.99,76.87 L118.19,77.48 L118.87,77.9 L121.9,78.68 L124.74,79.66 L129.5,81.85 L131.8,83.26 L134.08,84.96 L138.09,88.74 L138.54,88.95Z M55,75.57 L60.05,70.59 L64.09,67.49 L68.96,64.54 L74.23,62.39 L79.59,60.96 L84.19,60.38 L88.68,60.49 L91.18,60.98 L93.58,61.77 L94.34,61.67 L94.87,61.05 L97.2,56.7 L101.01,51.53 L101.18,51.06 L101.09,50.74 L100.33,50.21 L98.21,49.49 L93.53,48.45 L88.44,48.16 L83.36,48.51 L78.64,49.39 L73.32,50.97 L68.85,52.71 L63.75,55.25 L60.55,57.2 L57.12,59.86 L55.23,61.99 L53.65,64.71 L52.76,67.71 L52.75,70.85 L53.18,72.75 L53.91,74.71 L54.46,75.49Z M84.35,120.05 L83.64,119.92 L82.8,119.1 L80.94,116.75 L79.1,114 L77.26,110.4 L75.35,105.02 L75.2,103.88 L75.65,103.03 L77.27,101.96 L79.34,101.09 L80.28,101.03 L80.61,101.42 L79.79,103.85 L79.46,105.76 L79.47,107.4 L79.82,109.62 L80.45,111.45 L81.6,113.73 L84.74,118.09 L84.89,119.21 L84.71,119.73Z M72.92,129.76 L69.77,129.76 L66.38,129.13 L63.01,127.89 L60.42,126.38 L57.65,124.09 L55.05,121.19 L52.48,116.79 L52.28,115.98 L52.5,115.34 L54.12,114.08 L60.81,110.37 L62.04,109.84 L63.02,109.79 L63.74,110.38 L65.79,114.87 L67.64,117.94 L69.78,120.45 L72.21,122.44 L74.63,123.61 L77.24,124.17 L79.92,123.89 L83.47,122.77 L84.23,122.88 L84.65,123.53 L84.67,124.85 L84.31,125.78 L83.66,126.34 L80.58,127.88 L78.08,128.89 L76.04,129.38Z M102.56,132.09 L101.83,132.19 L101,131.87 L100.64,131.28 L100.81,130.74 L101.69,130.22 L102.28,130.24 L102.67,130.46 L102.94,130.81 L103.03,131.39Z"/><path class="lg-accent" d="M62.58,196.04 L61.12,195.9 L59.9,195.1 L59.17,193.83 L58.75,191.93 L58.71,185.49 L59.32,180.28 L60.16,176.01 L61.74,170.69 L63.39,166.35 L67.25,159.06 L69.5,155.7 L72.63,151.68 L77.69,145.94 L80.94,142.63 L81.62,141.5 L82.5,137.87 L83.83,129.58 L84.06,127.2 L83.94,125.27 L84.14,119.66 L84.8,116.45 L85.28,110.03 L87.16,98.06 L86.89,97.85 L86.31,98.01 L82.4,100.2 L80.56,101.45 L77.91,102.44 L75.45,103.86 L65.86,108.45 L63.24,110.12 L61.47,110.85 L56.44,113.54 L52.65,115.94 L46.76,119.2 L40.78,123.2 L36.95,126.09 L34.99,127.73 L31.5,131.17 L30.87,131.31 L30.46,131.1 L30.28,130.65 L30.38,129.97 L31.06,128.65 L32.31,126.96 L36.2,122.8 L40.31,119.3 L49.19,112.9 L50.7,111.5 L59.17,106.71 L61.28,105.31 L62.91,104.61 L77.71,96.77 L82.67,94.66 L85.41,92.87 L87.04,92.29 L88.34,91.56 L89.38,90.55 L91.04,86.88 L93.41,83.06 L94.97,81.04 L96.45,79.56 L98.94,77.64 L101.46,76.32 L103.77,75.73 L105.68,75.98 L107.07,76.8 L107.75,78.07 L107.67,80.14 L106.93,82.07 L103.34,86.06 L97.36,90.84 L93.28,93.62 L92.68,94.25 L92.27,95.19 L90.25,103.34 L88.97,112.54 L87.51,135.81 L87.75,136.32 L88.37,136.13 L96.46,130.2 L100.53,127.68 L103.14,125.47 L105.53,124.29 L106.24,124.14 L106.95,124.24 L107.87,124.86 L108.16,125.79 L107.27,133.95 L107.41,136.64 L107.88,139.14 L109.26,141.91 L109.28,142.71 L108.47,143.67 L107.24,143.99 L106.04,143.5 L105.01,142.44 L103.94,140.46 L103.03,137.61 L102.31,132.44 L101.9,131.75 L101.31,131.56 L99.46,131.9 L97.08,133.42 L90.8,138.29 L86.95,141.84 L86.34,143 L83.96,153.06 L80.76,164.15 L78.37,170.78 L75.43,178 L71.89,184.95 L67.99,191.17 L64.93,194.86 L63.71,195.7Z M96.67,86.28 L98.09,85.42 L101.29,82.47 L101.96,81.53 L101.87,80.88 L101.43,80.77 L100.79,81.02 L98.88,82.7 L96.68,85.35 L96.39,86.04Z M65.69,186.68 L66.69,185.6 L69.06,181.26 L73.55,170.63 L76.42,162.27 L78.76,154.36 L79.87,149.86 L79.9,149.34 L79.72,149.03 L79.13,149.23 L77.98,150.36 L75.79,152.83 L72.85,156.62 L69.13,163.3 L67.57,167.03 L65.75,173.36 L64.94,178.69 L64.87,184.38 L65.16,186.27 L65.42,186.64Z"/></symbol></svg>
+
+<!-- [로딩 화면] 문구 = 글자만 고치세요 (CANDY FLOWER ARTISTRY / 사업자 도매 주문 / Premium Collection) -->
+<div id="preloader" aria-hidden="true"><div class="pl-center"><div class="pl-emblem"><svg class="rg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="48.6"/></svg><svg class="lg" viewBox="0 0 126 163"><use href="#cfLogo" width="126" height="163"/></svg></div>
+<p class="pl-title"><span>Candy</span><span>FLOWER</span></p><span class="pl-badge">CANDY FLOWER ARTISTRY</span><p class="pl-sub">사업자 도매 주문</p></div>
+<div class="pl-bottom"><div class="pl-count"><span id="plN">0</span><small>%</small></div><div class="pl-bar"><span id="plBar"></span></div><span class="pl-note">Premium Collection</span></div></div>
+
+<div id="app"></div>
+<div class="scrim" id="scrim" data-act="scrim"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div id="printbox"></div>
+
+<script type="module">
+/* [Firebase 불러오기] 인터넷에 연결되어 있어야 동작합니다. 버전(10.12.2)을 바꿀 필요는 없습니다 */
+import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, updatePassword } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, collection, query, where, orderBy, limit, startAfter, onSnapshot, writeBatch, runTransaction, increment, arrayUnion, arrayRemove, getCountFromServer } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+/* =====================================================================
+   [설정 CONFIG]  ← 검색어: 설정 CONFIG      ★ 가장 자주 고치는 값. 여기만 고치면 됩니다.
+   ※ 표시가 붙은 항목은 "아직 확정되지 않아 임시값을 넣어둔 것"입니다. 실제 정보로 꼭 바꿔주세요.
+   ===================================================================== */
+const CONFIG = {
+  /* [수정:상호] 헤더·푸터·주문서에 나오는 이름 */
+  SHOP_NAME: 'Candy FLOWER',
+  /* ★ 아래 OWNER·PHONE·HOURS·BIZ_NO·BANK 는 "기본값"입니다. 실제 값은 이제 관리자 화면 > 설정 에서 입력·수정하세요
+     (파일을 다시 올릴 필요가 없고, 입력한 값이 이 기본값보다 우선합니다). 비워 두면 화면에 아무것도 표시되지 않습니다 */
+  /* [수정:대표자] 푸터·주문서 */
+  OWNER: '',
+  /* [수정:전화번호] 전화 버튼·주문서. ※확인필요: index_수정.html 에 번호가 2개입니다
+     (푸터 010-5880-6862 / 문의 카드 010-4912-2482). 도매 문의에 쓸 번호를 하나로 정해주세요 */
+  PHONE: '',
+  /* [수정:운영시간] index_수정.html 의 문의 카드 문구 그대로 */
+  HOURS: '',
+  /* [수정:카톡채널] index_수정.html 의 카카오 채널 주소. 비우면 카톡 버튼이 사라집니다 */
+  KAKAO_URL: 'https://pf.kakao.com/_IGCFX',
+  /* [수정:SNS/스토어] 푸터 링크 (index_수정.html 과 동일). 비우면 해당 링크가 사라집니다 */
+  NAVER_STORE_URL: 'https://smartstore.naver.com/candyaret',
+  INSTAGRAM_URL: 'https://www.instagram.com/candyflower7942/',
+  BLOG_URL: 'https://blog.naver.com/candy-flower',
+  /* [수정:가게 사업자번호] 푸터에 표시 (예: '123-45-67890'). ※확인필요: 비워두면 표시 안 함 */
+  BIZ_NO: '',
+  /* [수정:입금계좌] 주문 완료 화면·주문서에 표시. ※확인필요: 비워두면 "담당자가 안내" 문구가 나옵니다 */
+  BANK: { bank: '', account: '', holder: '' },
+  /* [수정:결제조건] 요약 패널·주문서 아래에 나오는 문구. ※확인필요: 선입금/월정산 등 실제 조건으로 */
+  PAY_TERMS: '입금이 확인되면 주문이 확정되고 준비가 시작됩니다.\n입금·정산 관련 문의는 담당자에게 연락해 주세요.',
+  /* ★ [수정:선금안내] 수령 방식(픽업/택배) 아래, 주문 완료 화면, 주문서, 주문 안내에 굵게 나오는 문구 */
+  PREPAY_NOTICE: '결제는 선금(먼저 입금)이 원칙이며, 계좌이체로 구입하실 수 있습니다.',
+  /* =====================================================================
+     [v7 수정:사용처 목록]  ← 검색어: USE_TYPES
+     주문할 때 "사용처" 칸에 나오는 선택 목록입니다. 글자만 고치거나 줄을 추가/삭제하세요.
+     ※ 어떤 값을 넣든 서버 규칙(firestore 규칙)은 글자 수(30자 이내)만 검사하므로 규칙 파일은 고치지 않아도 됩니다.
+     ===================================================================== */
+  USE_TYPES: ['주일 강단', '심방·선물', '절기·행사', '축하·위로', '기타'],
+  /* [v7 수정:사용처 상세 안내] 사용처 상세 입력칸 안에 회색으로 보이는 예시 글자 */
+  USE_DETAIL_HINT: '상세 (예: 이번 주일 강단 헌화 / 김OO 권사님 병원 심방)',
+  /* =====================================================================
+     [v7 수정:영수증 종류]  ← 검색어: RECEIPT_TYPES
+     ※ 이 4개 글자는 firestore 규칙(orders 의 receipt.type)과 똑같아야 합니다. 글자를 바꾸면 규칙도 같이 바꿔야 주문이 저장됩니다.
+     ===================================================================== */
+  RECEIPT_TYPES: ['필요없음', '현금영수증', '세금계산서·계산서', '거래명세서'],
+  /* [v7 수정:상품 분류 추천 목록] 관리자 > 상품 > "분류" 칸을 누르면 나오는 추천 글자 (자유 입력도 가능) */
+  CATEGORY_HINTS: ['꽃다발', '꽃바구니', '화분', '꽃꽂이', '기타'],
+  /* =====================================================================
+     [v7 수정:안내 문구 기본값]  ← 검색어: TEXT_DEFAULT
+     관리자가 아직 문구를 저장하지 않았을 때 보이는 "처음 문구"입니다. (임시 문구입니다. 실제 문구는 관리자 > 설정 > 구매자 안내 문구 에서 직접 고치세요)
+     ===================================================================== */
+  TEXT_DEFAULT: {
+    discountGuide: '교회에서 구입하시면 상품 분류별 할인율이 적용됩니다.\n할인은 정가에서 자동으로 빠지며, 주문 요약·주문서에 정가 / 할인율 / 할인금액 / 최종 합계가 모두 표시됩니다.',
+    purposeText: '캔디플라워는 교회의 예배와 행사, 심방·위로의 자리에 정성 어린 꽃을 합리적인 가격으로 드리고자 이 주문 사이트를 열었습니다.\n주일 강단 꽃부터 축하·위로의 꽃바구니, 화분까지 교회에서 필요한 꽃을 한곳에서 편하게 주문해 주세요.',
+    receiptGuide: '교회에서 영수증이 필요하시면 발급 처리해 드립니다. (주문할 때 선택해 주세요)\n발급 가능한 영수증: ① 지출증빙용 현금영수증 ② 세금계산서·계산서 ③ 거래명세서\n발급 번호(사업자·고유번호 또는 휴대폰)와 이메일을 적어 주시면 입금 확인 후 발급합니다.'
+  },
+  /* [수정:수령방식·배송비]  ← 검색어: 수령방식
+     id=고유값(겹치면 안 됨) / name=화면 이름 / fee=배송비(원). fee:null 이면 "별도 안내"(합계에 더하지 않음)
+     ※확인필요: 도매 거래의 실제 수령 방식과 배송비를 정해주세요. (index_수정.html 의 "택배 전용·픽업 불가"는 소매 스토어용 안내라
+       도매에 그대로 맞는지 알 수 없어 임시로 3가지를 넣었습니다) */
+  SHIPPING: [
+    { id: 'pickup', name: '매장 픽업', fee: 0,    desc: '약속한 날짜·시간에 직접 수령' },
+    { id: 'parcel', name: '택배',      fee: null, desc: '택배비는 담당자가 안내' }
+  ],
+  /* [수정:무료배송기준] 상품금액이 이 금액 이상이면 배송비 0원. 0 이면 사용 안 함 */
+  FREE_SHIP_OVER: 0,
+  /* [수정:주문 안내문구] "주문 안내" 화면 맨 위 설명 */
+  GUIDE_TEXT: '원하시는 꽃과 수량을 선택하고, 받으실 날짜와 교회 내 사용처(주일 강단·심방·행사 등)를 적어 주문서를 보내 주세요.\n주문서는 자동으로 계산되며, 담당 플로리스트가 확인 후 연락드립니다.',
+  /* [수정:메인 사진] 로그인 화면 큰 사진. ※확인필요: 주소를 넣으세요 (예 './이미지/main.jpg').
+     index_수정.html 의 CF_PHOTOS main1 값(data:image/webp;base64,...)을 통째로 붙여넣어도 됩니다 */
+  HERO_PHOTO: '',
+  /* [수정:로딩 속도] 처음 들어올 때 로딩 화면이 도는 시간(밀리초). 1800 = 1.8초 */
+  LOADING_MS: 1800,
+  /* [수정:한 품목 최대 수량] 잘못 입력(예: 99999) 방지 */
+  MAX_QTY: 9999,
+  /* [수정:사진소식 설정] 한 번에 불러오는 글 수 / 사진 최대 길이(px) / 사진 최대 크기(글자수, 약 150KB) / 댓글 최대 글자수.
+     ※ 서버 규칙(firestore.rules)에도 같은 상한이 있어, 크게 올리려면 규칙도 같이 고쳐야 합니다 */
+  FEED_PAGE: 8, PHOTO_MAX_PX: 1000, PHOTO_MAX_CHARS: 200000, COMMENT_MAX: 300,
+  /* ★ [수정:관리자주소] 관리자 로그인은 일반 화면에 안 보이고, 주소 끝에 #아래글자 를 붙여야 열립니다.
+        예) 사이트주소/#candy-master-7391   ← 반드시 본인만 아는 긴 글자로 바꾸세요 */
+  ADMIN_ROUTE: 'candy-master-7391',
+  /* ★ [수정:Firebase설정] Firebase 콘솔 > 프로젝트 설정 > 내 앱 > 웹 앱 의 firebaseConfig 값을 아래에 붙여넣는 곳입니다.
+        (이 값은 공개되어도 되는 값입니다. 진짜 보안은 firestore.rules 규칙이 담당합니다) */
+  FIREBASE: { apiKey:'AIzaSyC3qIjqdwRPoHK0_q_Phc-tPrkKcX5Xrx8', authDomain:'candyflower-order.firebaseapp.com', projectId:'candyflower-order', storageBucket:'candyflower-order.firebasestorage.app', messagingSenderId:'1060506349163', appId:'1:1060506349163:web:7597ebf610e1c3ecaf8b2e' },
+  /* ★ [수정:관리자이메일] Firebase Authentication 에 만든 관리자 계정 이메일입니다. 관리자 비밀번호는 Firebase 에 저장되어 있고, 변경은 관리자 화면 > 설정 에서 합니다 */
+  ADMIN_EMAIL: 'admin@candyflower.app',
+  /* [수정:거래처이메일] 사업자번호를 아이디처럼 쓰려고 내부에서 붙이는 이메일 뒷부분. ※ 가입자가 생긴 뒤에는 바꾸지 마세요(firestore.rules 와 같아야 함) */
+  EMAIL_DOMAIN: 'biz.candyflower.app',
+  /* [수정:자동로그아웃] 관리자가 아무것도 안 누르면 자동으로 나가는 시간(분) */
+  IDLE_MIN: 30,
+  /* [수정:저장이름] 브라우저 저장소 이름표 (v2 → v3: 이전 데이터는 자동으로 옮겨옵니다) */
+  KEY: 'candyflower_wholesale_v3', OLD_KEY: 'candyflower_wholesale_v2'
+};
+
+/* =====================================================================
+   [샘플 상품 DEMO]  ← 검색어: 샘플 상품
+   ※확인필요: 아래 상품·단가·재고는 모두 "예시"입니다. 실제 값은 관리자 화면 > 상품 에서 입력하세요.
+   name 이름 / cat 분류(필터 버튼이 됨) / price 1묶음 가격(0원이면 "가격 문의"로 주문 불가)
+   unit 묶음 이름(단·묶음·박스·롤) / per 묶음 안 낱개(송이) / stock 재고(null=무제한) / minQty 최소주문(묶음)
+   desc 설명 / img 사진 주소 / soldOut 품절
+   ===================================================================== */
+const DEMO = {
+  products: [
+    {id:'p1', name:'장미 (레드)',     cat:'장미',   price:12000, unit:'단',   per:10, stock:null, minQty:1, desc:'꽃송이 큰 상품', img:'', soldOut:false},
+    {id:'p2', name:'카네이션 (분홍)', cat:'카네이션', price:8000,  unit:'단',   per:10, stock:50,   minQty:2, desc:'', img:'', soldOut:false},
+    {id:'p3', name:'리시안셔스',       cat:'장미',   price:9000,  unit:'단',   per:10, stock:null, minQty:1, desc:'', img:'', soldOut:false},
+    {id:'p4', name:'안개꽃',           cat:'소재',   price:6000,  unit:'박스', per:1,  stock:20,   minQty:1, desc:'', img:'', soldOut:false},
+    {id:'p5', name:'유칼립투스',       cat:'소재',   price:5000,  unit:'단',   per:1,  stock:0,    minQty:1, desc:'이번 주 품절', img:'', soldOut:true}
+  ],
+  customers: [], orders: [], seq: 0,
+  settings: {open:true, notice:'', adminHash:''}
+};
+
+/* =====================================================================
+   [저장]  ← 검색어: 저장     데이터는 Firebase(Firestore) 서버에 저장되어 컴퓨터·폰이 같이 봅니다
+   products=상품 / settings/main=주문받기·공지 / customers=거래처(문서이름=로그인 UID) / orders=주문서
+   아래 DB 변수는 서버에서 실시간으로 받아온 "복사본"입니다. 값을 바꿀 때는 DB 를 직접 고치지 말고 서버에 쓰세요(setDoc/updateDoc).
+   ===================================================================== */
+let FB_OK = !!(CONFIG.FIREBASE && CONFIG.FIREBASE.apiKey) && !/^여기/.test(CONFIG.FIREBASE.apiKey);
+let fbApp=null, auth=null, db=null;
+if(FB_OK){ try{ fbApp=initializeApp(CONFIG.FIREBASE); auth=getAuth(fbApp); db=getFirestore(fbApp); }catch(e){ console.error(e); FB_OK=false; } }
+const bizEmail = biz => `${biz}@${CONFIG.EMAIL_DOMAIN}`;       // 사업자번호 → 내부용 이메일 (로그인 아이디로 사용)
+let DB = {products:[], customers:[], orders:[], settings:{open:true, notice:'', bank:null, customerPosting:false}};
+/* 가게 정보(전화·대표자·운영시간·사업자번호): 서버 public/info 값이 CONFIG 기본값보다 우선. 로그인 전에도 보입니다 */
+let INFO = {owner:CONFIG.OWNER, phone:CONFIG.PHONE, hours:CONFIG.HOURS, bizNo:CONFIG.BIZ_NO};
+function startInfo(){ if(!FB_OK) return; onSnapshot(doc(db,'public','info'),s=>{ INFO=Object.assign({owner:CONFIG.OWNER,phone:CONFIG.PHONE,hours:CONFIG.HOURS,bizNo:CONFIG.BIZ_NO},s.exists()?s.data():{}); infoRender(); },e=>console.error(e)); }
+function infoRender(){ if(!S.ready) return; const a=document.activeElement; if(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&a.closest('#app')) return; if(me) softRender(); else render(); }
+/* =====================================================================
+   [v7 안내 문구 불러오기]  ← 검색어: TXT
+   할인 안내 / 운영 목적 소개 / 영수증·결제 안내 3가지 문구는 서버 public/texts 문서에 저장됩니다. (로그인 전 화면에서도 보여야 해서 public 문서를 씁니다)
+   TXT('discountGuide' | 'purposeText' | 'receiptGuide') = 관리자가 저장한 글 → 없으면 CONFIG.TEXT_DEFAULT 의 처음 문구.
+   관리자가 일부러 빈칸으로 저장하면 그 안내 칸은 화면에서 사라집니다.
+   ===================================================================== */
+let TEXTS = {};
+function startTexts(){ if(!FB_OK) return; onSnapshot(doc(db,'public','texts'),s=>{ TEXTS=s.exists()?s.data():{}; infoRender(); },e=>console.error(e)); }
+const TXT = k => (typeof TEXTS[k]==='string') ? TEXTS[k] : ((CONFIG.TEXT_DEFAULT||{})[k]||'');
+let me = null;                       // 로그인한 사람 {role:'customer'|'admin', id, name}
+let cart = {};                       // 장바구니 {상품id: 수량}
+let S = {view:'shop', tab:'sum', auth:'login', msg:'', q:'', cat:'전체', onlyNew:true, fdate:'', ofilter:'전체', lastId:'', busy:false,
+         form:{ship:CONFIG.SHIPPING[0]?CONFIG.SHIPPING[0].id:'', wish:'', memo:'',
+         /* [v7] use=사용처 종류, useD=사용처 상세, rc=영수증 종류, rcNo=발급 번호, rcMail=받을 이메일 */
+         use:'', useD:'', rc:'필요없음', rcNo:'', rcMail:''}};
+try{ cart = JSON.parse(sessionStorage.getItem(CONFIG.KEY+'_cart')||'{}')||{}; }catch(e){ cart = {}; }
+const saveCart = () => { try{ sessionStorage.setItem(CONFIG.KEY+'_cart', JSON.stringify(cart)); }catch(e){} };
+/* [v7 리본·카드 문구 보관]  ← 검색어: cartMsg   {상품id:{ribbon:'리본 문구',card:'카드 문구'}} — 새로고침해도 입력한 문구가 남도록 브라우저(세션)에 저장 */
+let cartMsg = {}; try{ cartMsg = JSON.parse(sessionStorage.getItem(CONFIG.KEY+'_msg')||'{}')||{}; }catch(e){ cartMsg = {}; }
+const saveMsg = () => { try{ sessionStorage.setItem(CONFIG.KEY+'_msg', JSON.stringify(cartMsg)); }catch(e){} };
+
+/* =====================================================================
+   [보안]  ← 검색어: 보안    로그인·승인·권한은 Firebase 서버가 검사합니다 (소스에는 비밀번호가 없습니다)
+   · 거래처 로그인 = 사업자번호(내부적으로 가짜 이메일로 변환) + 비밀번호  · 승인 전에는 상품·가격 데이터를 서버가 내주지 않습니다
+   · 관리자 = Firebase 에 만든 관리자 계정 (숨김 주소 #ADMIN_ROUTE, 또는 로그인 칸에서 사업자번호를 비우고 관리자 비밀번호 입력)
+   · 실제 접근 규칙은 firestore.rules 파일 내용을 Firebase 콘솔 > Firestore > 규칙 에 붙여넣어야 적용됩니다
+   ===================================================================== */
+const authMsg = e => { const c=(e&&e.code)||'';
+  if(/invalid-credential|wrong-password|user-not-found|invalid-email/.test(c)) return '연락처(아이디) 또는 비밀번호가 맞지 않습니다.';
+  if(c==='auth/too-many-requests') return '시도가 너무 많습니다. 잠시 후 다시 해 주세요.';
+  if(c==='auth/network-request-failed') return '인터넷 연결을 확인해 주세요.';
+  return '처리하지 못했습니다. 잠시 후 다시 시도해 주세요.'; };
+/* 서버 쓰기 도우미: 실패하면 이유를 알려줍니다 */
+async function fbRun(fn,okMsg){ try{ await fn(); if(okMsg) toast(okMsg); return true; }catch(e){ console.error(e); toast(e&&e.code==='permission-denied'?'권한이 없습니다. (보안 규칙을 확인해 주세요)':'저장하지 못했습니다. 인터넷 연결을 확인해 주세요.'); return false; } }
+
+/* [실시간 연동]  ← 검색어: 실시간   서버 데이터가 바뀌면 모든 기기 화면이 자동으로 바뀝니다 */
+let unsubs=[], pendingRender=false;
+function stopSync(){ unsubs.forEach(f=>{ try{ f(); }catch(e){} }); unsubs=[]; DB.products=[]; DB.customers=[]; DB.orders=[]; S.dataReady=false; S.newNos=[]; feedReset(); }
+function startSync(){
+  stopSync(); let warned=false; const err=e=>{ console.error(e); if(!warned){ warned=true; toast('데이터를 불러오지 못했습니다. 잠시 후 새로고침해 주세요.'); } };
+  unsubs.push(onSnapshot(collection(db,'products'),s=>{ DB.products=s.docs.map(d=>Object.assign({cat:'',stock:null,minQty:1,desc:'',img:'',per:1,unit:'단'},d.data(),{id:d.id})).sort((a,b)=>(a.ord||0)-(b.ord||0)); S.dataReady=true; softRender(); },err));
+  unsubs.push(onSnapshot(doc(db,'settings','main'),s=>{ DB.settings=Object.assign({open:true,notice:'',bank:null,customerPosting:false},s.exists()?s.data():{}); softRender(); },err));
+  if(me.role==='admin'){
+    unsubs.push(onSnapshot(collection(db,'customers'),s=>{ DB.customers=s.docs.map(d=>Object.assign({},d.data(),{uid:d.id})).sort((a,b)=>String(b.joined||'').localeCompare(String(a.joined||''))); softRender(); },err));
+    /* [v7 새 주문 알림]  ← 검색어: 새 주문 알림   첫 로딩(기존 주문 전부)은 알리지 않고, 그 뒤에 "새로 추가된" 주문만 newOrderAlert() 로 알립니다 */
+    { let first=true; unsubs.push(onSnapshot(collection(db,'orders'),s=>{ DB.orders=s.docs.map(d=>d.data()).sort((a,b)=>(a.ts||0)-(b.ts||0));
+        if(!first){ s.docChanges().forEach(ch=>{ if(ch.type==='added' && !ch.doc.metadata.hasPendingWrites) newOrderAlert(ch.doc.data()); }); }
+        first=false; softRender(); },err)); }
+  } else {
+    unsubs.push(onSnapshot(query(collection(db,'orders'),where('cid','==',me.uid)),s=>{ DB.orders=s.docs.map(d=>d.data()).sort((a,b)=>(a.ts||0)-(b.ts||0)); softRender(); },err));
+  }
+}
+/* 서버에서 새 데이터가 올 때 화면을 다시 그리되, 입력 중인 칸이 지워지지 않게 합니다 */
+function softRender(){
+  if(!S.ready||!me) return; const a=document.activeElement;
+  if(me.role==='customer' && S.view==='feed' && $('#feed')) return;     // 사진 소식 보는 중에는 다른 데이터가 바뀌어도 화면을 다시 그리지 않음(댓글 입력 보호)
+  if(me.role==='customer' && S.view==='shop' && $('#grid')){ if(a&&a.dataset&&a.dataset.msg) return;       /* [v7] 리본·카드 문구를 입력 중이면 화면을 다시 그리지 않음(입력 보호) */
+    if(a&&a.dataset&&a.dataset.q){ updateSummary(); return; } renderGrid(); updateSummary(); return; }
+  if(me.role==='admin' && a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.closest('#app')){ deferRender(); return; }
+  render();
+}
+/* 관리자가 입력 중이면 화면 갱신을 잠시 미루고, 입력 칸을 벗어나거나 다음 버튼을 누르면 바로 갱신합니다 (목록이 안 바뀌어 보이는 문제 방지) */
+function deferRender(){ if(pendingRender) return; pendingRender=true;
+  const fire=()=>{ if(!pendingRender) return; pendingRender=false; removeEventListener('focusout',fire); document.removeEventListener('click',fire,true); setTimeout(render,250); };
+  addEventListener('focusout',fire); document.addEventListener('click',fire,true); }
+/* 로그인 상태가 바뀔 때마다 실행: 누구인지 확인하고 화면을 정합니다 */
+async function enter(user){
+  if(user && S.joining) return;                                       // 가입 처리 중에는 건드리지 않음
+  if(!user){ me=null; stopSync(); S.ready=true; render(); return; }
+  if(user.email===CONFIG.ADMIN_EMAIL){ me={role:'admin',uid:user.uid,name:'관리자'}; S.tab='sum'; }
+  else{
+    let c=null; try{ const s=await getDoc(doc(db,'customers',user.uid)); c=s.exists()?s.data():null; }catch(e){ console.error(e); }
+    const bye=async m=>{ S.msg=m; S.auth='login'; try{ await signOut(auth); }catch(e){} };
+    if(!c) return bye('가입 정보를 찾을 수 없습니다. 전화로 문의해 주세요.');
+    if(c.status==='승인대기') return bye('아직 승인 대기 중입니다. 전화로 문의해 주세요.');
+    if(c.status!=='승인') return bye('이용이 중지된 계정입니다. 전화로 문의해 주세요.');
+    me={role:'customer',uid:user.uid,id:c.id,name:c.name,owner:c.owner,phone:c.phone,regNo:c.regNo||''};
+    S.view=viewFromHash(); if(S.view==='done') S.view='shop';
+  }
+  S.msg=''; S.ready=true; startSync(); render();
+}
+let idleT; function idle(){ clearTimeout(idleT); if(me&&me.role==='admin') idleT=setTimeout(()=>{ toast('오래 사용하지 않아 자동으로 나갔습니다.'); signOut(auth); }, CONFIG.IDLE_MIN*60000); }
+['click','keydown','touchstart'].forEach(ev=>document.addEventListener(ev,idle,{passive:true}));
+
+/* ---------- 도우미 ---------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const won = n => (Number(n)||0).toLocaleString('ko-KR')+'원';
+const digits = v => String(v||'').replace(/\D/g,'');
+const fmtBiz = v => {const d=digits(v).slice(0,10);return d.length>5?d.slice(0,3)+'-'+d.slice(3,5)+'-'+d.slice(5):d.length>3?d.slice(0,3)+'-'+d.slice(3):d;};
+const fmtPhone = v => {const d=digits(v).slice(0,11);return d.length>7?(d.length===11?d.slice(0,3)+'-'+d.slice(3,7)+'-'+d.slice(7):d.slice(0,3)+'-'+d.slice(3,6)+'-'+d.slice(6)):d.length>3?d.slice(0,3)+'-'+d.slice(3):d;};
+function validBiz(v){ const d=digits(v); if(d.length!==10) return false; const w=[1,3,7,1,3,7,1,3,5]; let s=0; for(let i=0;i<9;i++) s+=+d[i]*w[i]; s+=Math.floor(+d[8]*5/10); return (10-s%10)%10===+d[9]; }
+/* 수량 정리: 숫자 아님/음수/소수 → 0 이상의 정수로 (max 로 상한) */
+const toInt = (v,max=CONFIG.MAX_QTY) => { const n=Math.floor(Number(String(v??'').replace(/[^\d.-]/g,''))); return Number.isFinite(n)?Math.min(Math.max(n,0),max):0; };
+const todayStr = () => { const d=new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,10); };
+let toastT; function toast(m){ const t=$('#toast'); if(!t) return; t.textContent=m; t.classList.add('on'); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove('on'),2600); }
+function copy(text){ const ok=()=>toast('복사했습니다! 카카오톡에 붙여넣기 하세요.');
+  const fb=()=>{ const t=document.createElement('textarea'); t.value=text; t.style.position='fixed'; t.style.opacity='0'; document.body.appendChild(t); t.select(); try{document.execCommand('copy'); ok();}catch(e){toast('복사하지 못했습니다. 직접 선택해서 복사해 주세요.');} t.remove(); };
+  if(navigator.clipboard&&window.isSecureContext) navigator.clipboard.writeText(text).then(ok,fb); else fb(); }
+function download(name,text,type){ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([text],{type})); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),2000); }
+document.addEventListener('input',e=>{ const f=e.target.dataset&&e.target.dataset.fmt; if(f==='biz') e.target.value=fmtBiz(e.target.value); if(f==='phone') e.target.value=fmtPhone(e.target.value); });
+const cusOf = id => DB.customers.find(c=>c.id===id);
+const logo = (cls='logo-svg') => `<svg class="${cls}" viewBox="0 0 126 163" aria-hidden="true"><use href="#cfLogo" width="126" height="163"/></svg>`;
+/* [문자·전화 문의]  ← 검색어: 문자 문의   번호는 관리자 설정(public/info) 값. 번호가 비어 있으면 버튼이 자동으로 사라집니다 */
+const telNum = () => String(INFO.phone||'').replace(/[^\d+]/g,'');
+const telHref = () => telNum() ? 'tel:'+telNum() : '';
+const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent);
+const smsHref = body => telNum() ? 'sms:'+telNum()+(isIOS?'&':'?')+'body='+encodeURIComponent(body||'') : '';      // 아이폰은 & , 안드로이드는 ? 로 문구를 붙입니다
+const inquiryText = () => `[${CONFIG.SHOP_NAME} 문의]\n교회: ${me?me.name:''} (${me&&me.owner?me.owner:''})\n문의 내용: `;
+const telBtn = cls => telNum() ? `<a class="${cls}" href="${telHref()}">전화 문의</a>` : '';
+const smsBtn = cls => telNum() ? `<a class="${cls}" href="${smsHref(inquiryText())}">문자로 문의</a>` : '';
+const bankPlain = () => { const b=DB.settings.bank||CONFIG.BANK||{}; return b.account?`${b.bank||''} ${b.account}${b.holder?' (예금주 '+b.holder+')':''}`.trim():''; };
+
+/* ---------- 상품·장바구니 계산 ---------- */
+const pOK  = p => !p.soldOut && p.price>0 && (p.stock==null || p.stock>0);          // 주문 가능?
+const pMin = p => Math.max(1, p.minQty||1);
+const pMax = p => p.stock==null ? CONFIG.MAX_QTY : Math.min(p.stock, CONFIG.MAX_QTY);
+/* =====================================================================
+   [v7 분류별 할인 계산]  ← 검색어: catRate
+   · 할인율은 서버 settings/main 의 catDiscount 목록 [{cat:'꽃바구니',rate:10}, ...] 에서 옵니다 (관리자 > 설정 > 분류별 할인율)
+   · 계산 방식: "1개 할인액 = 정가 × 할인율 ÷ 100 (원 단위 버림)" × 수량.  (주문 보낼 때 서버 쪽에서 같은 식으로 다시 확인합니다)
+   · 주문서에는 줄마다 정가(price) / 할인율(rate) / 할인금액(disc) 이 같이 저장됩니다
+   ===================================================================== */
+const catRate = cat => { const r=(DB.settings.catDiscount||[]).find(x=>x&&x.cat===(cat||'')); const n=r?Number(r.rate):0; return (n>0&&n<=100)?n:0; };
+const cartLines = () => DB.products.filter(p=>cart[p.id]>0 && pOK(p)).map(p=>{ const rate=catRate(p.cat), m=cartMsg[p.id]||{};
+  return {pid:p.id,name:p.name,cat:p.cat,price:p.price,unit:p.unit,per:p.per,qty:cart[p.id],
+    rate, disc:Math.floor(p.price*rate/100)*cart[p.id],
+    /* [v7] 리본·카드 문구는 "문구 사용" 을 켠 상품만 저장됩니다 (꺼진 상품은 빈칸) */
+    ribbonOn:!!p.ribbon, ribbon:p.ribbon?String(m.ribbon||'').trim():'', card:p.ribbon?String(m.card||'').trim():''}; });
+const sumOf = L => L.reduce((a,l)=>a+l.price*l.qty,0);              // 정가 합계
+const discOf = L => L.reduce((a,l)=>a+(l.disc||0),0);               // 할인금액 합계
+const shipOf = id => CONFIG.SHIPPING.find(s=>s.id===id) || CONFIG.SHIPPING[0] || {id:'',name:'-',fee:0};
+function totals(lines){ const sub=sumOf(lines), disc=discOf(lines), net=sub-disc, sh=shipOf(S.form.ship); let fee=0, note='';
+  if(sh.fee==null) note='별도 안내'; else if(CONFIG.FREE_SHIP_OVER>0 && net>=CONFIG.FREE_SHIP_OVER) note='무료';   /* v7: 무료배송 기준은 "할인 후 금액" */ else fee=sh.fee;
+  return {sub,disc,net,fee,note,total:net+fee,ship:sh}; }   /* sub=정가합계, disc=할인합계, net=할인후, total=최종합계 */
+/* 수량 바꾸기: 최소수량/재고/최대 규칙을 지키고, 이유를 알려줍니다 */
+function setQty(id,n){ const p=DB.products.find(x=>x.id===id); if(!p||!pOK(p)) return;
+  n=toInt(n,999999);
+  if(n>0 && n<pMin(p)){ if((cart[id]||0)>=pMin(p)) n=0; else { n=pMin(p); toast(`${p.name}은(는) 최소 ${pMin(p)}${p.unit}부터 주문할 수 있어요.`); } }
+  if(n>pMax(p)){ n=pMax(p); toast(p.stock!=null?`재고가 ${p.stock}${p.unit}뿐이에요.`:`한 번에 최대 ${CONFIG.MAX_QTY}${p.unit}까지 주문할 수 있어요.`); }
+  if(n>0) cart[id]=n; else delete cart[id];
+  saveCart(); refreshCart(id);
+}
+/* [주문서 글자(복사·공유·문자 전송용)]  ← 검색어: orderText   v7: 교회·사용처·리본/카드·정가/할인/최종·영수증이 들어갑니다 */
+function orderText(o){
+  const rc=o.receipt||{}, L=o.lines.map(l=>{ const g=l.price*l.qty, d=l.disc||0;
+    return `- ${l.name} ${l.qty}${l.unit} (${l.qty*(l.per||1)}송이) 정가 ${won(g)}`+(d>0?` → ${l.rate}%할인 −${won(d)} = ${won(g-d)}`:'')+(l.ribbon?`\n   리본: ${l.ribbon}`:'')+(l.card?`\n   카드: ${l.card}`:''); }).join('\n');
+  return `[${CONFIG.SHOP_NAME} 교회 주문서 #${o.no}]\n교회: ${o.customer}${o.owner?' / 담당 '+o.owner:''}\n연락처: ${o.phone}\n`+(o.use?`사용처: ${o.use}${o.useD?' - '+o.useD:''}\n`:'')+`수령: ${o.shipName} / 희망일 ${o.wish||'-'}\n`+L+
+   `\n정가 합계 ${won(o.sub)}`+((o.disc||0)>0?`\n할인 −${won(o.disc)} (${discGroups(o.lines).map(([k,v])=>k+' −'+won(v)).join(', ')})\n할인 후 ${won(o.sub-o.disc)}`:'')+`\n배송비 ${o.feeNote||won(o.fee)}\n최종 합계 ${won(o.total)}`+(o.memo?`\n요청: ${o.memo}`:'')+(rc.type?`\n영수증: ${rc.type}${rc.no?' / '+rc.no:''}${rc.mail?' / '+rc.mail:''}`:'')+`\n※ ${CONFIG.PREPAY_NOTICE}`+(bankPlain()?`\n입금계좌: ${bankPlain()}`:'');
+}
+
+/* =====================================================================
+   [주문 확인]  ← 검색어: 주문 확인     주문 보내기 직전에 검사하는 규칙. 문제가 있으면 문구를 돌려줍니다.
+   ===================================================================== */
+function validateOrder(){
+  if(!me||me.role!=='customer') return '로그인이 필요합니다.';
+  if(!DB.settings.open) return '지금은 주문을 받지 않습니다.';
+  const lines=cartLines(); if(!lines.length) return '선택한 꽃이 없습니다.';
+  for(const l of lines){ const p=DB.products.find(x=>x.id===l.pid);
+    if(l.qty<pMin(p)) return `${p.name}은(는) 최소 ${pMin(p)}${p.unit}부터 주문할 수 있어요.`;
+    if(l.qty>pMax(p)) return `${p.name} 재고가 부족해요. (가능 ${pMax(p)}${p.unit})`; }
+  if(sumOf(lines)<=0) return '주문 금액이 0원입니다.';
+  if(!CONFIG.SHIPPING.some(s=>s.id===S.form.ship)) return '수령 방식을 선택해 주세요.';
+  /* [v7 사용처 필수]  ← 검색어: 사용처 필수   종류 선택 + 상세 2글자 이상이 없으면 주문이 막힙니다 (글자 수 기준은 아래 숫자 2) */
+  if(!S.form.use) return '사용처(교회 내 어디에 쓰실 꽃인지)를 선택해 주세요.';
+  if(String(S.form.useD||'').trim().length<2) return '사용처 상세를 적어 주세요. (예: 주일 강단, 김OO 권사님 심방)';
+  const re=rcError(); if(re) return re;                         // [v7] 영수증 선택 시 번호·이메일 검사
+  const w=S.form.wish; if(!w) return '받으실 날짜를 선택해 주세요.';
+  if(w<todayStr()) return '오늘 이전 날짜는 선택할 수 없어요.';
+  if(new Date(w+'T00:00:00').getDay()===0) return '일요일은 휴무예요. 다른 날짜를 선택해 주세요.';
+  return '';
+}
+
+/* =====================================================================
+   [화면]  render() 가 현재 상태에 맞는 화면을 그립니다
+   ===================================================================== */
+/* =====================================================================
+   [v7 도우미 모음]  ← 검색어: v7 도우미   할인 묶음 / 영수증 검사 / 안내 문구 상자 / 문자·알림
+   ===================================================================== */
+/* 할인을 "분류 + 할인율" 별로 묶어 [[ '꽃바구니 10%', 금액 ], ...] 로 돌려줍니다 (요약·주문서·인쇄에서 공통 사용) */
+function discGroups(lines){ const g={}; (lines||[]).forEach(l=>{ if((l.disc||0)>0){ const k=`${l.cat||'기타'} ${l.rate}%`; g[k]=(g[k]||0)+l.disc; } }); return Object.entries(g); }
+/* 주문서 아래에 붙는 "사용처 / 영수증" 줄 (옛 주문서에는 값이 없어 자동으로 안 보임) */
+function orderInfoHTML(o){ const rc=o.receipt;
+  return (o.use?`<p class="small" style="margin:8px 0 0">📍 <b>사용처</b> ${esc(o.use)}${o.useD?' — '+esc(o.useD):''}</p>`:'')
+   +(rc?`<p class="small" style="margin:4px 0 0">🧾 <b>영수증</b> ${rc.type&&rc.type!=='필요없음'?esc(rc.type)+(rc.no?' · '+esc(rc.no):'')+(rc.mail?' · '+esc(rc.mail):''):'필요 없음'}</p>`:''); }
+/* 영수증 칸 글자·보이기 갱신: "필요없음" 이면 번호·이메일 칸을 숨기고, 종류에 따라 칸 이름을 바꿉니다 */
+function rcRefresh(){ const box=$('#rcBox'); if(!box) return; const t=S.form.rc||'필요없음'; box.classList.toggle('hide',t==='필요없음');
+  const L={'현금영수증':['발급 번호 * (사업자·고유번호 또는 휴대폰 번호)','이메일 (선택)'],'세금계산서·계산서':['사업자등록번호 또는 고유번호 * (10자리)','받으실 이메일 *'],'거래명세서':['등록번호 (선택)','받으실 이메일 *']}[t]||['',''];
+  $('#rcNoL').textContent=L[0]; $('#rcMailL').textContent=L[1];
+  const n=$('#fRcNo'), m=$('#fRcMail'); if(n&&document.activeElement!==n) n.value=S.form.rcNo; if(m&&document.activeElement!==m) m.value=S.form.rcMail; }
+/* 영수증 입력 검사. 문제가 있으면 안내 글자를, 괜찮으면 '' 를 돌려줍니다 (필수 조건을 바꾸려면 아래 if 줄을 고치세요) */
+function rcError(){ const t=S.form.rc||'필요없음'; if(t==='필요없음') return '';
+  if(!CONFIG.RECEIPT_TYPES.includes(t)) return '영수증 종류를 다시 선택해 주세요.';
+  const no=digits(S.form.rcNo), mail=String(S.form.rcMail||'').trim(), okM=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail);
+  if((t==='현금영수증'||t==='세금계산서·계산서') && no.length<10) return `${t} 발급 번호(사업자·고유번호 또는 휴대폰 번호)를 10자리 이상 입력해 주세요.`;
+  if((t==='세금계산서·계산서'||t==='거래명세서') && !okM) return `${t}를 받으실 이메일을 정확히 입력해 주세요.`;
+  if(t==='현금영수증' && mail && !okM) return '이메일 형식을 확인해 주세요.';
+  return ''; }
+/* 구매자 화면 위쪽 안내 상자: 선금·계좌이체 / 할인 안내(+현재 할인율) / 운영 목적 / 영수증 */
+function infoBoxesHTML(){
+  const rates=(DB.settings.catDiscount||[]).filter(r=>r&&r.cat&&Number(r.rate)>0), dg=TXT('discountGuide'), pp=TXT('purposeText'), rg=TXT('receiptGuide');
+  const rl=rates.length?'\n▶ 현재 할인율: '+rates.map(r=>`${r.cat} ${r.rate}%`).join(' · '):'';
+  return `<div class="notice"><b>💳 ${esc(CONFIG.PREPAY_NOTICE)}</b>\n${bankHTML()}</div>`
+   +((dg||rl)?`<div class="notice">🏷 <b>할인 안내</b>\n${esc(dg)}${esc(rl)}</div>`:'')
+   +(rg?`<details class="card"><summary><b>🧾 영수증 안내</b> <span class="small">(눌러서 보기)</span></summary><p style="white-space:pre-wrap;margin:10px 0 0">${esc(rg)}</p></details>`:'')
+   +(pp?`<details class="card"><summary><b>🌸 이 사이트를 운영하는 이유</b> <span class="small">(눌러서 보기)</span></summary><p style="white-space:pre-wrap;margin:10px 0 0">${esc(pp)}</p></details>`:''); }
+/* 로그인 화면(가입 전)에 보이는 운영 목적 소개 */
+function purposeBox(){ const pp=TXT('purposeText'); return pp?`<div class="card" style="margin-top:16px"><b>🌸 이 사이트를 운영하는 이유</b><p style="white-space:pre-wrap;margin:8px 0 0">${esc(pp)}</p></div>`:''; }
+/* [v7 문자 전송 버튼(구매자)]  ← 검색어: smsOrderBtn
+   주문 완료 화면의 "관리자에게 문자 보내기" 버튼. 번호는 관리자 > 설정 > 가게 정보의 전화번호(문자 받을 휴대폰)를 씁니다. 번호가 비어 있으면 버튼이 안 보입니다.
+   sms: 링크는 문자 앱을 "열어 줄 뿐"이라, 구매자가 문자 앱에서 '보내기'를 한 번 눌러야 실제로 전송됩니다. (무료·추가 가입 없음) */
+const smsOrderBtn = o => telNum() ? `<div class="notice noprint"><b>📱 관리자에게 문자로도 알려 주세요</b>\n아래 버튼을 누르면 문자 앱이 열리고 주문 내용이 자동으로 들어갑니다. 문자 앱에서 '보내기'를 한 번 눌러야 전송됩니다.\n<a class="btn full" style="margin-top:8px" href="${smsHref(orderText(o))}">📱 관리자에게 주문 문자 보내기</a></div>` : '';
+/* =====================================================================
+   [v7 관리자 새 주문 알림]  ← 검색어: 새 주문 알림
+   관리자 화면이 열려 있는 동안 새 주문이 들어오면 ①소리 ②알림 글자 ③브라우저 탭 제목 ④화면 위 빨간 안내 상자 ⑤(허용 시) 바탕화면 팝업으로 알립니다.
+   · 관리자 자동 로그아웃(CONFIG.IDLE_MIN, 기본 30분)이 되면 알림도 멈춥니다. 오래 켜 두려면 CONFIG.IDLE_MIN 숫자를 키우세요.
+   · 소리 크기: beep() 안의 0.2 (0~1) / 소리 높낮이: 880 / 길이: 0.35
+   ---------------------------------------------------------------------
+   [자동 문자 연동 위치]  ← 검색어: 자동 문자 연동
+   이 사이트(HTML)는 구매자 폰의 문자 앱만 열 수 있어서 "완전 자동 발송"은 서버가 필요합니다.
+   추후 자동 발송을 원하면 Firebase Cloud Functions 로 'orders 문서가 새로 생길 때' 알리고/솔라피 API 를 호출하세요.
+   → 함께 드린 "자동문자_Cloud_Functions_예시.js" 파일이 그 코드입니다. (이 HTML 은 고칠 필요 없음, Cloud Functions 는 Blaze 요금제(카드 등록)가 필요)
+   ===================================================================== */
+const BASE_TITLE = document.title;
+function beep(){ try{ const A=window.AudioContext||window.webkitAudioContext, c=new A(), o=c.createOscillator(), g=c.createGain(); o.connect(g); g.connect(c.destination); o.frequency.value=880; g.gain.setValueAtTime(0.2,c.currentTime); o.start(); o.stop(c.currentTime+0.35); }catch(e){} }
+function newOrderAlert(o){ (S.newNos=S.newNos||[]).push(o.no); toast(`🔔 새 주문 #${o.no} · ${o.customer}`); beep(); document.title=`🔔 새 주문 ${S.newNos.length}건 | ${CONFIG.SHOP_NAME}`;
+  try{ if('Notification' in window && Notification.permission==='granted') new Notification('새 주문이 들어왔습니다',{body:`${o.customer} · ${won(o.total)}`}); }catch(e){} }
+function newOrderBanner(){ const n=(S.newNos||[]).length, perm=('Notification' in window)?Notification.permission:'denied';
+  return (n?`<div class="notice noprint" style="border-color:var(--accent);background:var(--accent-soft)"><b>🔔 새 주문 ${n}건이 들어왔습니다</b>\n${S.newNos.map(x=>'#'+esc(x)).join(', ')}<div class="row" style="margin-top:8px"><button class="btn sm" data-act="ackorders">확인하러 가기</button></div></div>`:'')
+   +(perm==='default'?`<div class="notice noprint small">새 주문이 오면 소리·팝업으로 알려 드립니다. <button class="btn ghost sm" data-act="enotify">🔔 바탕화면 알림 켜기</button>\n※ 관리자 로그인 화면을 열어 둔 동안에만 알려 줍니다.</div>`:''); }
+const catList = () => [...new Set([...DB.products.map(p=>p.cat).filter(Boolean),...(DB.settings.catDiscount||[]).map(r=>r&&r.cat).filter(Boolean)])];
+const isAdminRoute = () => location.hash === '#'+CONFIG.ADMIN_ROUTE;
+const viewFromHash = () => { const h=location.hash.slice(1); return ['shop','mine','guide','done','feed'].includes(h)?h:'shop'; };
+function go(v){ S.view=v; if(location.hash==='#'+v) render(); else location.hash='#'+v; scrollTo(0,0); }
+
+function headerHTML(){
+  const cust = me&&me.role==='customer', n=cust?Object.keys(cart).length:0;
+  return `<header class="header" id="header"><div class="header-inner">
+    <a href="#" class="logo" data-act="home" aria-label="${esc(CONFIG.SHOP_NAME)} 처음으로">${logo()}<span class="logo-text">${esc(CONFIG.SHOP_NAME)}</span></a>
+    <div class="header-actions">
+      ${cust?`<button class="icon-btn" data-act="opensum" aria-label="주문 요약 열기"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M6 8h12l-1 12a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L6 8Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 8V6a3 3 0 0 1 6 0v2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>${n?`<span class="cnt" id="hcnt">${n}</span>`:'<span class="cnt hide" id="hcnt"></span>'}</button>`:''}
+      <button class="icon-btn" data-act="menu" aria-label="메뉴 열기" aria-expanded="false"><span class="burger"><i></i></span></button>
+    </div></div>
+    <nav class="gnb" id="gnb">${menuHTML()}</nav></header>`;
+}
+/* [메뉴 목록]  ← 검색어: 메뉴 목록   3줄 메뉴 항목. 글자만 고치세요 (data-act / href 는 고치지 마세요) */
+function menuHTML(){
+  const tel=(telNum()?`<a href="${telHref()}">전화 문의 ${esc(INFO.phone)}</a>`+(me&&me.role==='customer'?`<a href="${smsHref(inquiryText())}">문자로 문의</a>`:''):''), kk=CONFIG.KAKAO_URL?`<a href="${esc(CONFIG.KAKAO_URL)}" target="_blank" rel="noopener">카카오 채널 문의</a>`:'';
+  if(me&&me.role==='admin') return `<button class="mi" data-act="logout">관리자 나가기</button>`;
+  if(me) return `<button class="mi" data-act="go" data-v="shop">꽃 주문하기</button><button class="mi" data-act="go" data-v="mine">내 주문내역</button><button class="mi" data-act="go" data-v="feed">사진 소식</button><button class="mi" data-act="go" data-v="guide">주문 안내</button>${tel}${kk}<button class="mi" data-act="logout">로그아웃</button>`;
+  return `${tel}${kk}${CONFIG.NAVER_STORE_URL?`<a href="${esc(CONFIG.NAVER_STORE_URL)}" target="_blank" rel="noopener">네이버 스토어 (소매)</a>`:''}`;
+}
+/* [푸터]  ← 검색어: 푸터   대표자명·전화·링크 (위 CONFIG 값이 자동 적용됩니다) */
+function footerHTML(){
+  return `<footer class="foot"><div class="in"><div><div class="logo">${logo()}<span class="logo-text">${esc(CONFIG.SHOP_NAME)}</span></div>
+     ${[INFO.owner,INFO.phone,INFO.hours].filter(Boolean).map(esc).join('<br>')}${INFO.bizNo?`<br>사업자등록번호 ${esc(INFO.bizNo)}`:''}<br>승인된 교회 전용 꽃 주문 사이트입니다.</div>
+    <div><b>Follow</b><br><br>${CONFIG.INSTAGRAM_URL?`<a href="${esc(CONFIG.INSTAGRAM_URL)}" target="_blank" rel="noopener">Instagram</a>`:''}${CONFIG.BLOG_URL?`<a href="${esc(CONFIG.BLOG_URL)}" target="_blank" rel="noopener">Naver Blog</a>`:''}${CONFIG.NAVER_STORE_URL?`<a href="${esc(CONFIG.NAVER_STORE_URL)}" target="_blank" rel="noopener">Naver Store</a>`:''}${CONFIG.KAKAO_URL?`<a href="${esc(CONFIG.KAKAO_URL)}" target="_blank" rel="noopener">Kakao Channel</a>`:''}</div></div></footer>`;
+}
+
+function render(){
+  const app=$('#app'); closeMenu(true); S.busy=false;
+  const adminRoute=isAdminRoute(), isAdm=me&&me.role==='admin';
+  let body='', hero=false, shop=false;
+  if(!S.ready){ body='<div class="wrap sub-top"><p class="small" style="padding:60px 0;text-align:center">불러오는 중...</p></div>'; }
+  else if(!FB_OK){ body=setupHTML(); }
+  else if(adminRoute && !isAdm){ body=adminLoginHTML(); }
+  else if(!me){ body=authHTML(); hero=true; }
+  else if(isAdm){ body=`<div class="wrap sub-top"><div class="eyebrow">Admin</div>${adminHTML()}</div>`; }
+  else { if(!['shop','mine','guide','done','feed'].includes(S.view)) S.view='shop';
+    if(S.view==='done'&&!DB.orders.some(o=>o.id===S.lastId)) S.view='shop';
+    shop=S.view==='shop'; body=`<div class="wrap sub-top">${custHTML()}</div>`; }
+  document.body.classList.toggle('shop-page', shop);
+  document.body.classList.toggle('page-sub', !hero);
+  app.innerHTML = headerHTML() + body + footerHTML() + (shop?barHTML():'');
+  if(shop){ renderGrid(); updateSummary(); }
+  if($('#feed')) feedStart();                                  // 사진 소식 화면이면 글 목록을 그립니다
+  onScroll(); idle();
+}
+const onScroll = () => { const h=$('#header'); if(h) h.classList.toggle('solid', scrollY>40 || document.body.classList.contains('page-sub')); };
+addEventListener('scroll',onScroll,{passive:true});
+addEventListener('hashchange',()=>{ if(!isAdminRoute() && me && me.role==='customer') S.view=viewFromHash(); render(); });
+
+/* ---------- 로그인 / 가입 (일반 고객의 첫 화면) ---------- */
+function authHTML(){
+  const seg=(k,n)=>`<button class="${S.auth===k?'on':''}" data-act="auth" data-k="${k}">${n}</button>`;
+  const login=`<label>연락처 (로그인 아이디)</label><input id="lbiz" data-fmt="phone" inputmode="numeric" autocomplete="username" placeholder="010-0000-0000" value="${esc((()=>{try{return localStorage.getItem(CONFIG.KEY+'_last')||''}catch(e){return ''}})())}">
+    <label>비밀번호</label><input id="lpw" type="password" autocomplete="current-password" placeholder="비밀번호">
+    <div class="err" id="err">${esc(S.msg)}</div><button class="btn full" data-act="login">로그인</button>
+    <p class="small">비밀번호를 잊으셨나요? 전화 주시면 새로 정해 드립니다.</p>`;
+  /* =====================================================================
+   [v7 가입 신청 양식]  ← 검색어: 교회 가입
+   · 로그인 아이디 = 연락처(숫자만). 등록번호(고유번호증·사업자번호)는 "선택"이라 비워도 가입됩니다.
+   · 입력칸 id(jname/jowner/jphone/jbiz/jpw/jpw2/jmemo/jagree)는 아래 data-act="join" 처리 코드와 연결되니 id 는 고치지 마세요. 안내 글자·예시(placeholder)는 마음대로 고치세요.
+   ===================================================================== */
+  const join=`<label>교회명 *</label><input id="jname" autocomplete="organization" placeholder="예: 삼일성서교회">
+    <label>담당자 이름 (부서/직분) *</label><input id="jowner" autocomplete="name" placeholder="예: 홍길동 집사 (꽃꽂이부)">
+    <label>연락처 * (로그인 아이디로 쓰입니다)</label><input id="jphone" data-fmt="phone" inputmode="numeric" autocomplete="tel" placeholder="010-0000-0000">
+    <label>등록번호 (선택)</label><input id="jbiz" data-fmt="biz" inputmode="numeric" placeholder="고유번호증·사업자등록번호 10자리 (없으면 비워 두세요)">
+    <label>비밀번호 * (6자 이상)</label><input id="jpw" type="password" autocomplete="new-password">
+    <label>비밀번호 확인 *</label><input id="jpw2" type="password" autocomplete="new-password">
+    <label>가입 용도 / 확인 메모 *</label><textarea id="jmemo" rows="3" maxlength="300" placeholder="예: 주일 강단 꽃과 심방 선물 주문용입니다. 교회 홈페이지: ..."></textarea>
+    <div class="chk"><input type="checkbox" id="jagree"><label for="jagree" style="font-weight:400;font-size:1em;margin:0">개인정보(교회명·담당자·연락처·등록번호·가입 용도)를 주문 처리 목적으로 수집·이용하는 데 동의합니다.</label></div>
+    <div class="err" id="err">${esc(S.msg)}</div><button class="btn full" data-act="join">가입 신청하기</button>
+    <p class="small">가입 후 ${INFO.owner?esc(INFO.owner)+' ':''}담당자가 내용을 확인·승인하면 주문할 수 있습니다.</p>`;
+  return `<section class="hero" ${CONFIG.HERO_PHOTO?`style="background-image:url('${esc(CONFIG.HERO_PHOTO)}')"`:''}><p class="eyebrow">CANDY FLOWER ARTISTRY</p><h1>Candy<em>FLOWER</em></h1><div class="gold"></div><p>교회 전용 · 꽃다발·꽃바구니·화분 주문</p></section>
+  <div class="wrap">${purposeBox()}<div class="card auth"><div class="seg">${seg('login','로그인')}${seg('join','회원가입')}</div>${S.auth==='login'?login:join}
+    <div class="row" style="margin-top:12px">${telBtn('btn ghost sm')}${CONFIG.KAKAO_URL?`<a class="btn ghost sm" target="_blank" rel="noopener" href="${esc(CONFIG.KAKAO_URL)}">카톡 문의</a>`:''}</div></div></div>`;
+}
+/* 관리자 로그인: 숨김 주소(#ADMIN_ROUTE)로만 보임 */
+function adminLoginHTML(){
+  return `<div class="wrap sub-top"><div class="card" style="max-width:420px;margin:40px auto"><p class="eyebrow">Admin</p><h2>관리자</h2><label>관리자 비밀번호</label><input id="apw" type="password" autocomplete="off"><div class="err" id="err">${esc(S.msg)}</div><button class="btn full" data-act="adminlogin">들어가기</button></div></div>`; }
+/* Firebase 설정이 비어 있을 때 보이는 안내 */
+function setupHTML(){ return `<div class="wrap sub-top"><div class="card" style="margin-top:40px"><p class="eyebrow">Setup</p><h2>Firebase 설정이 필요합니다</h2><p>소스 맨 위 <b>CONFIG.FIREBASE</b> 에 Firebase 콘솔의 firebaseConfig 값을 붙여넣어 주세요.</p></div></div>`; }
+
+/* ---------- 거래처(고객) 화면 ---------- */
+function custHTML(){ return {shop:shopHTML,mine:mineHTML,guide:guideHTML,done:doneHTML,feed:feedHTML}[S.view](); }
+function shopHTML(){
+  const open=DB.settings.open;
+  return `<p class="eyebrow">Wholesale Order</p><h2>${esc(me.name)} 담당자님, 안녕하세요</h2>
+   ${open?'':`<div class="notice closed">지금은 주문을 받지 않습니다. 문의는 ${INFO.phone?'전화나 문자로':'담당자에게'} 부탁드립니다.${INFO.phone?' ('+esc(INFO.phone)+')':''}</div>`}
+   ${DB.settings.notice?`<div class="notice">📢 ${esc(DB.settings.notice)}</div>`:''}
+   ${infoBoxesHTML()}
+   ${telNum()?`<div class="row noprint" style="margin-bottom:14px">${smsBtn('btn ghost sm')}${telBtn('btn ghost sm')}</div>`:''}
+   <div class="shop-wrap"><div><div class="filters"><input id="q" type="search" placeholder="품목 이름 검색" value="${esc(S.q)}" aria-label="품목 검색"><div class="chips" id="chips"></div></div><div class="grid" id="grid"></div></div>
+   <aside id="sum" aria-label="주문 요약">${sumHTML()}</aside></div>`;
+}
+function renderGrid(){
+  const cats=['전체',...new Set(DB.products.map(p=>p.cat).filter(Boolean))]; if(!cats.includes(S.cat)) S.cat='전체';
+  $('#chips').innerHTML = cats.length>2?cats.map(c=>`<button class="${S.cat===c?'on':''}" data-act="cat" data-c="${esc(c)}">${esc(c)}</button>`).join(''):'';
+  const q=S.q.trim().toLowerCase(), open=DB.settings.open;
+  const list=DB.products.filter(p=>(S.cat==='전체'||p.cat===S.cat)&&(!q||p.name.toLowerCase().includes(q)||(p.cat||'').toLowerCase().includes(q)));
+  $('#grid').innerHTML = list.map(p=>{ const ok=pOK(p)&&open, n=cart[p.id]||0;
+    const tags=[p.soldOut||(p.stock===0)?'<span class="tag no">품절</span>':'', p.price<=0?'<span class="tag wait">가격 문의</span>':'', p.stock>0&&p.stock<=10?`<span class="tag wait">재고 ${p.stock}${esc(p.unit)}</span>`:'', pMin(p)>1?`<span class="tag">최소 ${pMin(p)}${esc(p.unit)}</span>`:'', catRate(p.cat)>0?`<span class="tag ok">${catRate(p.cat)}% 할인</span>`:'', p.ribbon?'<span class="tag">🎀 리본·카드 문구 가능</span>':''].join('');
+    return `<article class="pc ${n?'sel':''} ${pOK(p)?'':'off'}" id="c_${p.id}">${prodImg(p)}
+     <div class="pbody"><div class="pcat">${esc(p.cat||'')}</div><div class="pname">${esc(p.name)}</div>${p.desc?`<div class="small">${esc(p.desc)}</div>`:''}
+     <div>${catRate(p.cat)>0&&p.price>0?`<s class="small">${won(p.price)}</s> `:''}<span class="price">${p.price>0?won(p.price-Math.floor(p.price*catRate(p.cat)/100)):'가격 문의'}</span> <span class="small">/ ${esc(p.unit)}${p.per>1?` (${p.per}송이)`:''}</span></div><div class="tags">${tags}</div>
+     ${ok?`<div class="qty"><button data-act="minus" data-id="${p.id}" aria-label="${esc(p.name)} 줄이기">−</button><input data-q="${p.id}" inputmode="numeric" value="${n}" aria-label="${esc(p.name)} 수량"><button data-act="plus" data-id="${p.id}" aria-label="${esc(p.name)} 늘리기">＋</button></div>`:''}</div></article>`; }).join('') || `<p class="small">${S.dataReady?'조건에 맞는 품목이 없어요.':'불러오는 중...'}</p>`;
+  observePhotos($('#grid'));                                  // 보이는 상품 사진만 서버에서 가져옵니다
+}
+/* [주문 요약 패널]  ← 검색어: 주문 요약 패널   오른쪽 패널(폰에서는 시트)의 내용 */
+function sumHTML(){
+  const ships=CONFIG.SHIPPING.map(s=>`<label class="ship"><input type="radio" name="ship" value="${esc(s.id)}" data-act="ship" ${S.form.ship===s.id?'checked':''}><span>${esc(s.name)}${s.fee==null?'':s.fee>0?` (+${won(s.fee)})`:''}<small>${esc(s.desc||'')}</small></span></label>`).join('');
+  return `<div class="sum-head"><b class="serif">주문 요약</b><button class="x" data-act="closesum" aria-label="닫기">×</button></div><div id="sLines"></div>
+   <label style="margin-top:12px">수령 방식</label><div class="ships">${ships}</div>
+   <label for="fWish">받으실 날짜 *</label><input type="date" id="fWish" min="${todayStr()}" value="${esc(S.form.wish)}"><div class="err" id="wishWarn"></div>
+   <label for="fMemo">요청사항 (선택)</label><textarea id="fMemo" rows="2" maxlength="300" placeholder="예: 오전 중 도착 부탁드려요">${esc(S.form.memo)}</textarea>
+   <!-- [v7 사용처 (필수)]  ← 검색어: 사용처 필수   종류(fUse) + 상세(fUseD). 비우면 주문이 막힙니다 -->
+   <label for="fUse">사용처 * <small>(교회 내 어디에 쓰실 꽃인가요?)</small></label><select id="fUse"><option value="">선택해 주세요</option>${CONFIG.USE_TYPES.map(u=>`<option ${S.form.use===u?'selected':''}>${esc(u)}</option>`).join('')}</select>
+   <input id="fUseD" maxlength="100" placeholder="${esc(CONFIG.USE_DETAIL_HINT)}" value="${esc(S.form.useD)}">
+   <!-- [v7 영수증 요청]  ← 검색어: 영수증 요청   종류(fRc) / 발급 번호(fRcNo) / 이메일(fRcMail). "필요없음"이면 번호·이메일 칸은 숨겨집니다 -->
+   <label for="fRc">영수증 <small>(필요하면 선택해 주세요)</small></label><select id="fRc">${CONFIG.RECEIPT_TYPES.map(r=>`<option ${S.form.rc===r?'selected':''}>${esc(r)}</option>`).join('')}</select>
+   <div id="rcBox" class="${S.form.rc==='필요없음'?'hide':''}"><label for="fRcNo" id="rcNoL"></label><input id="fRcNo" inputmode="numeric" maxlength="30" value="${esc(S.form.rcNo)}"><label for="fRcMail" id="rcMailL"></label><input id="fRcMail" type="email" maxlength="100" autocomplete="email" value="${esc(S.form.rcMail)}"></div>
+   <div id="sTot"></div><div class="terms"><b>💳 ${esc(CONFIG.PREPAY_NOTICE)}</b>\n${bankHTML()}\n${esc(CONFIG.PAY_TERMS)}${TXT('receiptGuide')?'\n\n🧾 '+esc(TXT('receiptGuide')):''}</div>
+   <button class="btn full" id="btnSubmit" data-act="submit">주문 보내기</button><div class="err" id="subErr" style="margin-top:8px"></div>
+   <p class="small">※ 단가 × 수량 그대로 계산합니다. 부가세 등 세금은 별도로 더하지 않습니다.</p>`;
+}
+function updateSummary(){
+  const L=cartLines(), T=totals(L), open=DB.settings.open; rcRefresh();
+  /* [v7 주문 요약 줄]  ← 검색어: 리본 카드 문구   상품 이름 아래에 "리본 문구 / 카드 문구" 입력칸은 관리자가 🎀 사용을 켠 상품(l.ribbonOn)에만 나옵니다.
+     입력한 글은 data-msg 입력 이벤트(아래 'input' 처리)에서 cartMsg 에 저장됩니다. 글자 수 제한: 리본 40자 / 카드 100자 (maxlength 숫자) */
+  const sl=$('#sLines'); if(sl) sl.innerHTML = L.length?L.map(l=>{ const g=l.price*l.qty, m=cartMsg[l.pid]||{};
+    return `<div class="sl"><span class="n">${esc(l.name)}<br><span class="small">${l.qty}${esc(l.unit)}${l.per>1?` · ${l.qty*l.per}송이`:''}${l.rate>0?` · ${l.rate}% 할인`:''}</span>`
+     +(l.ribbonOn?`<div class="msgbox"><label>🎀 리본 문구 (선택)</label><input data-msg="${l.pid}" data-k="ribbon" maxlength="40" placeholder="예: 축 창립 20주년" value="${esc(m.ribbon||'')}"><label>💌 카드 문구 (선택)</label><input data-msg="${l.pid}" data-k="card" maxlength="100" placeholder="예: 늘 감사드립니다" value="${esc(m.card||'')}"></div>`:'')
+     +`</span><b>${l.disc>0?`<s class="small">${won(g)}</s><br>`:''}${won(g-l.disc)}</b><button data-act="rm" data-id="${l.pid}" aria-label="${esc(l.name)} 빼기">×</button></div>`; }).join(''):'<p class="small">선택한 꽃이 없습니다. 왼쪽에서 수량을 골라 주세요.</p>';
+  /* [v7 합계 표시]  ← 검색어: 할인 합계   정가 합계 → 분류별 할인(−) → 배송비 → 최종 합계 */
+  const st=$('#sTot'); if(st) st.innerHTML=`<div class="tot"><span>정가 합계</span><span>${won(T.sub)}</span></div>`
+   +discGroups(L).map(([k,v])=>`<div class="tot" style="color:var(--accent)"><span>할인 <small>(${esc(k)})</small></span><span>−${won(v)}</span></div>`).join('')
+   +`<div class="tot"><span>배송비 <small>(${esc(T.ship.name)})</small></span><span>${T.note||won(T.fee)}</span></div><div class="tot big"><span>최종 합계</span><span>${won(T.total)}</span></div>`;
+  const b=$('#btnSubmit'); if(b){ b.disabled=!L.length||!open; b.textContent=open?'주문 보내기':'주문 마감'; }
+  const bt=$('#bartot'); if(bt) bt.textContent=won(T.total); const bn=$('#barn'); if(bn) bn.textContent=L.length?`${L.length}가지 선택`:'선택 없음';
+  const hc=$('#hcnt'); if(hc){ hc.textContent=L.length; hc.classList.toggle('hide',!L.length); }
+  const bb=$('#barbtn'); if(bb) bb.disabled=!open;
+}
+function refreshCart(id){ const p=DB.products.find(x=>x.id===id), n=cart[id]||0, c=$('#c_'+id);
+  if(c){ c.classList.toggle('sel',n>0); const i=c.querySelector('input[data-q]'); if(i && document.activeElement!==i || (i&&i.value!==String(n))) i.value=n; }
+  updateSummary(); }
+function barHTML(){ return `<div class="bar noprint"><div class="in"><div class="t"><span class="small" id="barn">선택 없음</span><br><b class="price" id="bartot">0원</b></div><button class="btn" id="barbtn" data-act="opensum">주문서 보기 ▶</button></div></div>`; }
+function openSum(){ const s=$('#sum'); if(!s) return; if(matchMedia('(max-width:760px)').matches){ s.classList.add('open'); $('#scrim').classList.add('on'); document.body.style.overflow='hidden'; } else { s.scrollIntoView({behavior:'smooth',block:'start'}); } }
+function closeSum(){ const s=$('#sum'); if(s) s.classList.remove('open'); if(!$('#gnb')||!$('#gnb').classList.contains('is-open')){ $('#scrim').classList.remove('on'); document.body.style.overflow=''; } }
+function closeMenu(silent){ const g=$('#gnb'),h=$('#header'); if(g) g.classList.remove('is-open'); if(h) h.classList.remove('open'); if(!silent&&!($('#sum')&&$('#sum').classList.contains('open'))){ $('#scrim').classList.remove('on'); } if(silent){ $('#scrim').classList.remove('on'); document.body.style.overflow=''; } }
+function toggleMenu(){ const g=$('#gnb'),h=$('#header'),on=!g.classList.contains('is-open'); g.classList.toggle('is-open',on); h.classList.toggle('open',on); $('#scrim').classList.toggle('on',on); document.body.style.overflow=''; }
+
+/* [주문서 표]  ← 검색어: 주문서 표   v7: 줄마다 정가·할인율·할인 후 금액, 리본/카드 문구, 아래에 정가 합계·할인(분류별)·최종 합계 */
+function orderTable(o){ const d=o.disc||0;
+  return `<table><tr><th>품목</th><th class="r">수량</th><th class="r">금액</th></tr>${o.lines.map(l=>`<tr><td>${esc(l.name)}<br><span class="small">정가 ${won(l.price)}/${esc(l.unit)}${l.rate>0?` · ${l.rate}% 할인`:''}</span>${l.ribbon?`<br><span class="small">🎀 리본: ${esc(l.ribbon)}</span>`:''}${l.card?`<br><span class="small">💌 카드: ${esc(l.card)}</span>`:''}</td><td class="r">${l.qty}${esc(l.unit)}<br><span class="small">${l.qty*(l.per||1)}송이</span></td><td class="r">${(l.disc||0)>0?`<s class="small">${won(l.price*l.qty)}</s><br>`:''}${won(l.price*l.qty-(l.disc||0))}</td></tr>`).join('')}
+  <tr><td colspan="2">정가 합계</td><td class="r">${won(o.sub)}</td></tr>${discGroups(o.lines).map(([k,v])=>`<tr><td colspan="2">할인 <span class="small">(${esc(k)})</span></td><td class="r">−${won(v)}</td></tr>`).join('')}${d>0?`<tr><td colspan="2">할인 후 금액</td><td class="r">${won(o.sub-d)}</td></tr>`:''}<tr><td colspan="2">배송비 (${esc(o.shipName)})</td><td class="r">${o.feeNote||won(o.fee)}</td></tr><tr><td colspan="2"><b>최종 합계</b></td><td class="r price"><b>${won(o.total)}</b></td></tr></table>`; }
+const bankHTML = () => { const t=bankPlain(); return t?`입금 계좌: ${esc(t)}`:'입금 계좌는 담당자가 안내해 드립니다.'; };
+function doneHTML(){ const o=DB.orders.find(x=>x.id===S.lastId);
+  return `<div class="card" style="max-width:640px;margin:0 auto 16px"><p class="eyebrow">Order Complete</p><h2>주문이 접수되었습니다</h2><p>주문번호 <b>#${o.no}</b> · 받으실 날짜 ${esc(o.wish)} · ${esc(o.shipName)}</p>${orderTable(o)}${orderInfoHTML(o)}${o.memo?`<p class="small">요청: ${esc(o.memo)}</p>`:''}
+   <div class="terms"><b>${esc(CONFIG.PREPAY_NOTICE)}</b>\n${bankHTML()}\n${esc(CONFIG.PAY_TERMS)}${TXT('receiptGuide')?'\n\n🧾 '+esc(TXT('receiptGuide')):''}</div><p class="small">담당자가 확인 후 연락드립니다.${INFO.phone?` 급하시면 ${esc(INFO.phone)} 로 연락 주세요.${INFO.hours?' ('+esc(INFO.hours)+')':''}`:''}</p>
+   ${smsOrderBtn(o)}<div class="row"><button class="btn" data-act="copyorder" data-id="${o.id}">주문서 복사</button><button class="btn ghost" data-act="shareorder" data-id="${o.id}">공유하기</button></div>
+   <div class="row" style="margin-top:8px"><button class="btn ghost" data-act="printorder" data-id="${o.id}">인쇄</button>${CONFIG.KAKAO_URL?`<a class="btn ghost" target="_blank" rel="noopener" href="${esc(CONFIG.KAKAO_URL)}">카카오 채널 열기</a>`:''}<button class="btn gray" data-act="go" data-v="shop">처음으로</button></div></div>`; }
+function mineHTML(){ const mine=DB.orders.filter(o=>o.cid===me.uid).reverse();
+  return `<p class="eyebrow">My Orders</p><h2>내 주문내역</h2>`+(mine.map(o=>`<div class="card"><b>#${o.no}</b> <span class="small">${esc(o.date)}</span> <span class="tag ${o.status==='완료'?'ok':o.status==='취소'?'no':'wait'}">${o.status}</span>
+   <p class="small" style="margin:6px 0">받으실 날짜 ${esc(o.wish||'-')} · ${esc(o.shipName||'')}</p>${orderTable(o)}${orderInfoHTML(o)}
+   <div class="row" style="margin-top:10px"><button class="btn ghost sm" data-act="reorder" data-id="${o.id}">같은 걸로 다시 담기</button><button class="btn ghost sm" data-act="copyorder" data-id="${o.id}">복사</button><button class="btn ghost sm" data-act="printorder" data-id="${o.id}">인쇄</button>${o.status==='접수'?`<button class="btn gray sm" data-act="cancel" data-id="${o.id}">주문 취소</button>`:''}</div></div>`).join('')||'<div class="card">주문 내역이 없습니다.</div>'); }
+/* [주문 안내] 화면 문구는 CONFIG 값(GUIDE_TEXT·HOURS·PAY_TERMS·SHIPPING)이 자동으로 들어갑니다 */
+function guideHTML(){ return `<p class="eyebrow">Order Guide</p><h2>주문 안내</h2><div class="pgrid">
+  ${TXT('purposeText')?`<div class="card"><h3 class="serif">사이트 운영 목적</h3><p style="white-space:pre-wrap">${esc(TXT('purposeText'))}</p></div>`:''}
+  <div class="card"><h3 class="serif">할인 안내</h3><p style="white-space:pre-wrap">${esc(TXT('discountGuide'))}${(DB.settings.catDiscount||[]).filter(r=>r&&Number(r.rate)>0).map(r=>`\n· ${esc(r.cat)} ${r.rate}% 할인`).join('')}</p></div>
+  ${TXT('receiptGuide')?`<div class="card"><h3 class="serif">영수증 안내</h3><p style="white-space:pre-wrap">${esc(TXT('receiptGuide'))}</p></div>`:''}
+  <div class="card"><h3 class="serif">주문 방법</h3><p style="white-space:pre-wrap">${esc(CONFIG.GUIDE_TEXT)}</p></div>
+  <div class="card"><h3 class="serif">수령 · 결제</h3><p>${CONFIG.SHIPPING.map(s=>`<b>${esc(s.name)}</b> — ${esc(s.desc||'')}`).join('<br>')}</p><p class="small" style="white-space:pre-wrap"><b>${esc(CONFIG.PREPAY_NOTICE)}</b>\n${bankHTML()}\n${esc(CONFIG.PAY_TERMS)}</p></div>
+  <div class="card"><h3 class="serif">문의</h3><p>${[INFO.owner,INFO.phone].filter(Boolean).map(esc).join(' ')}${INFO.hours?'<br>'+esc(INFO.hours):''}</p><div class="row">${telNum()?`<a class="btn ghost sm" href="${telHref()}">전화하기</a>`:''}${smsBtn('btn ghost sm')}${CONFIG.KAKAO_URL?`<a class="btn ghost sm" target="_blank" rel="noopener" href="${esc(CONFIG.KAKAO_URL)}">카톡 문의</a>`:''}</div></div></div>`; }
+
+/* ---------- 관리자(어머니) 화면 ---------- */
+function adminHTML(){
+  const wait=DB.customers.filter(c=>c.status==='승인대기').length, t=(k,n)=>`<button class="${S.tab===k?'on':''}" data-act="tab" data-t="${k}">${n}</button>`;
+  return newOrderBanner()+`<div class="tabs noprint">${t('sum','집계')}${t('ord','주문서')}${t('prod','상품')}${t('cus','교회'+(wait?` (${wait})`:''))}${t('feed','소식')}${t('set','설정')}</div>`+{sum:sumTab,ord:ordTab,prod:prodTab,cus:cusTab,set:setTab,feed:feedTab}[S.tab]();
+}
+function aggregate(){
+  const list=DB.orders.filter(o=>!o.archived&&o.status!=='취소'&&(!S.onlyNew||o.status==='접수')&&(!S.fdate||o.wish===S.fdate)), byItem={}, byCus={};
+  list.forEach(o=>{ const c=byCus[o.customer]=byCus[o.customer]||{n:0,sum:0,biz:o.biz}; c.n++; c.sum+=o.total;
+    o.lines.forEach(l=>{ const b=byItem[l.name]=byItem[l.name]||{qty:0,stems:0,sum:0,unit:l.unit}; b.qty+=l.qty; b.stems+=l.qty*(l.per||1); b.sum+=l.qty*l.price-(l.disc||0); }); });         /* v7: 품목별 금액은 "할인 후" 금액 */
+  return {list,byItem,byCus,total:list.reduce((a,o)=>a+o.total,0)};
+}
+function sumTab(){ const A=aggregate();
+  return `<div class="card noprint"><label class="chk"><input type="checkbox" ${S.onlyNew?'checked':''} data-act="onlynew"> 처리 안 된(접수) 주문만 보기</label><label>받는 날짜로 보기 (비우면 전체)</label><input type="date" value="${esc(S.fdate)}" data-act="fdate" style="margin-bottom:0"></div>
+  <div class="card"><b>품목별 총 구입 수량</b> <span class="small">(${A.list.length}건)</span><table><tr><th>품목</th><th class="r">수량</th><th class="r">송이</th><th class="r">금액</th></tr>${Object.entries(A.byItem).map(([n,b])=>`<tr><td>${esc(n)}</td><td class="r">${b.qty}${esc(b.unit)}</td><td class="r">${b.stems}</td><td class="r">${won(b.sum)}</td></tr>`).join('')||'<tr><td colspan="4">주문이 없습니다</td></tr>'}</table></div>
+  <div class="card"><b>교회별 받을 금액</b><table><tr><th>교회</th><th class="r">건수</th><th class="r">금액</th></tr>${Object.entries(A.byCus).map(([n,b])=>`<tr><td>${esc(n)}<br><span class="small">${fmtPhone(b.biz)}</span></td><td class="r">${b.n}</td><td class="r">${won(b.sum)}</td></tr>`).join('')||'<tr><td colspan="3">-</td></tr>'}<tr><td colspan="2"><b>총 합계</b></td><td class="r price">${won(A.total)}</td></tr></table></div>
+  <div class="row noprint"><button class="btn" data-act="copysum">구입 목록 복사</button><button class="btn ghost" data-act="csv">엑셀(CSV)</button><button class="btn ghost" data-act="print">인쇄</button></div>`; }
+function ordTab(){
+  const f=S.ofilter, list=[...DB.orders].reverse().filter(o=>f==='보관함'?o.archived:(!o.archived&&(f==='전체'||o.status===f)));
+  const cls=o=>o.status==='완료'?'ok':o.status==='취소'?'no':'wait';
+  return `<select data-act="ofilter" class="noprint">${['전체','접수','완료','취소','보관함'].map(x=>`<option ${f===x?'selected':''}>${x}</option>`).join('')}</select>`+(list.map(o=>`<div class="card"><b>#${o.no} ${esc(o.customer)}</b> <span class="tag ${cls(o)}">${o.status}</span>${o.status==='취소'&&!o.stockRestored?' <span class="tag wait">재고 되돌리기 필요</span>':''}
+   <div class="small">담당 ${esc(o.owner||'-')} · <a href="tel:${esc(o.phone)}">${esc(o.phone)}</a> · <a href="sms:${esc(digits(o.phone))}">문자</a><br>${esc(o.date)} · 받는 날짜 ${esc(o.wish||'-')} · ${esc(o.shipName||'')}</div>${orderTable(o)}${orderInfoHTML(o)}${o.memo?`<div class="small">요청: ${esc(o.memo)}</div>`:''}
+   <div class="row noprint" style="margin-top:8px"><button class="btn ghost sm" data-act="copyorder" data-id="${o.id}">복사</button><button class="btn ghost sm" data-act="printorder" data-id="${o.id}">인쇄</button>
+   ${o.status==='접수'?`<button class="btn sm" data-act="done" data-id="${o.id}">처리 완료</button><button class="btn gray sm" data-act="admincancel" data-id="${o.id}">취소 처리</button>`:''}
+   ${o.status==='완료'?`<button class="btn sm" data-act="done" data-id="${o.id}">접수로 되돌림</button>`:''}
+   ${o.status==='취소'&&!o.stockRestored?`<button class="btn sm" data-act="restock" data-id="${o.id}">재고 되돌리기</button>`:''}
+   ${o.archived?`<button class="btn ghost sm" data-act="unarchive" data-id="${o.id}">보관 해제</button><button class="btn gray sm" data-act="delorder" data-id="${o.id}">영구 삭제</button>`:`<button class="btn gray sm" data-act="archive" data-id="${o.id}">보관</button>`}</div></div>`).join('')||'<div class="card">주문이 없습니다.</div>'); }
+function prodTab(){ return `<datalist id="catHints">${CONFIG.CATEGORY_HINTS.map(c=>`<option value="${esc(c)}">`).join('')}</datalist><button class="btn full" style="margin-bottom:14px" data-act="addprod">＋ 새 상품 추가</button>${DB.products.length?'':'<button class="btn ghost full" style="margin-bottom:14px" data-act="seedprod">샘플 상품 넣기 (처음 시작용)</button>'}<div class="pgrid">`+DB.products.map(p=>`<div class="card" data-pid="${p.id}">
+   <label>사진 미리보기 <span class="small">(손님 화면에 보이는 모양 · 잘리지 않습니다)</span></label><div class="pprev" id="pv_${p.id}">${prodImg(p)}</div>
+   <div class="row"><div><label>사진 올릴 크기</label><select class="f_px"><option value="600">작게 600px</option><option value="800" selected>보통 800px</option><option value="1000">크게 1000px</option></select></div>
+   <div><label>보이는 비율</label><select class="f_ratio" data-act="pratio" data-id="${p.id}">${ratioOpts(p.ratio)}</select></div></div>
+   <label>상품 이름</label><input class="f_name" value="${esc(p.name)}"><div class="row"><div><label>분류(필터 버튼)</label><input class="f_cat" list="catHints" value="${esc(p.cat||'')}" placeholder="예: 꽃바구니 (할인율 기준이 됩니다)"></div><div><label>1묶음 가격(원)</label><input class="f_price" type="number" min="0" inputmode="numeric" value="${p.price}"></div></div>
+   <div class="row"><div><label>묶음 이름 (단/박스/롤)</label><input class="f_unit" value="${esc(p.unit)}"></div><div><label>묶음당 낱개(송이)</label><input class="f_per" type="number" min="1" inputmode="numeric" value="${p.per}"></div></div>
+   <div class="row"><div><label>재고 (비우면 무제한)</label><input class="f_stock" type="number" min="0" inputmode="numeric" value="${p.stock==null?'':p.stock}"></div><div><label>최소 주문(묶음)</label><input class="f_min" type="number" min="1" inputmode="numeric" value="${p.minQty||1}"></div></div>
+   <label>설명 (선택)</label><input class="f_desc" value="${esc(p.desc||'')}"><label>사진 (주소 붙여넣기 또는 파일 선택)</label><input class="f_img" value="${(p.img||'').startsWith('data:')?'':esc(p.img||'')}" placeholder="https://..."><input type="file" accept="image/*" data-act="file" data-id="${p.id}">
+   <!-- [v7 리본·카드 문구 사용 여부]  ← 검색어: 리본 카드 문구   체크한 상품만 구매자 주문 화면에 리본/카드 문구 입력칸이 보입니다 (체크 안 하면 숨김) -->
+   <label class="chk"><input type="checkbox" class="f_ribbon" ${p.ribbon?'checked':''}> 🎀 리본·카드 문구 입력 사용 (체크한 상품만 주문 화면에 입력칸이 보입니다)</label>
+   <label class="chk"><input type="checkbox" class="f_sold" ${p.soldOut?'checked':''}> 품절로 표시</label><div class="row"><button class="btn" data-act="saveprod" data-id="${p.id}">저장</button><button class="btn gray" data-act="delprod" data-id="${p.id}">삭제</button></div></div>`).join('')+'</div>'; }
+function cusTab(){ const wait=DB.customers.filter(c=>c.status==='승인대기'), rest=DB.customers.filter(c=>c.status!=='승인대기');
+  const line=c=>`<div class="card"><b>${esc(c.name)}</b> <span class="tag ${c.status==='승인'?'ok':c.status==='승인대기'?'wait':'no'}">${c.status}</span><div class="small">담당 ${esc(c.owner)}${c.regNo?' · 등록번호 '+esc(fmtBiz(c.regNo)):' · 등록번호 없음'}<br>☎ <a href="tel:${esc(c.phone)}">${esc(c.phone)}</a> · <a href="sms:${esc(digits(c.phone))}">문자</a> · 가입 ${esc(c.joined||'')}</div>${c.purpose?`<div class="small" style="margin-top:6px;white-space:pre-wrap">📝 가입 용도/확인: ${esc(c.purpose)}</div>`:''}
+   <div class="row" style="margin-top:8px">${c.status!=='승인'?`<button class="btn sm" data-act="approve" data-id="${c.id}">승인</button>`:`<button class="btn ghost sm" data-act="block" data-id="${c.id}">이용 중지</button>`}<button class="btn gray sm" data-act="delcus" data-id="${c.id}">삭제</button></div></div>`;
+  return (wait.length?`<h2>승인 대기</h2>${wait.map(line).join('')}`:'')+`<h2>거래처 목록</h2><p class="small">비밀번호를 잊은 거래처: Firebase 콘솔 > Authentication 에서 그 사용자(이메일 연락처숫자@biz.candyflower.app)를 삭제하고, 여기서 거래처 정보도 삭제한 뒤, 같은 연락처로 다시 가입·승인하면 됩니다.</p>${rest.map(line).join('')||'<div class="card">아직 없습니다.</div>'}<details class="card" data-keep="cusOpen" ${S.cusOpen?'open':''}><summary><b>＋ 교회 직접 등록</b></summary><div style="margin-top:12px"><input id="an" placeholder="교회명"><input id="ao" placeholder="담당자 (부서/직분)"><input id="ap" data-fmt="phone" inputmode="numeric" placeholder="연락처 (로그인 아이디)"><input id="ab" data-fmt="biz" inputmode="numeric" placeholder="등록번호 (선택)"><input id="aw" placeholder="비밀번호 (6자 이상)"><div class="err" id="err"></div><button class="btn full" data-act="addcus">등록(바로 승인)</button></div></details>`; }
+function setTab(){ const b=DB.settings.bank||CONFIG.BANK||{};
+  return `<div class="card"><b>주문 받기</b><p class="small">마감하면 거래처 화면에서 수량 버튼이 사라지고 주문할 수 없습니다.</p><button class="btn full ${DB.settings.open?'':'gray'}" data-act="toggleopen">${DB.settings.open?'지금 주문 받는 중 (누르면 마감)':'주문 마감 중 (누르면 다시 받기)'}</button></div>
+  <div class="card"><b>거래처 공지 문구</b><textarea id="notice" rows="3" placeholder="예: 토요일 주문은 금요일 오전 10시까지!">${esc(DB.settings.notice)}</textarea><button class="btn full" data-act="savenotice">공지 저장</button></div>
+  <!-- [v7 분류별 할인율]  ← 검색어: 분류별 할인율   상품의 "분류" 글자(예: 꽃바구니)별로 %를 정합니다. 0 또는 빈칸 = 할인 없음 -->
+  <div class="card"><b>분류별 할인율 (%)</b><p class="small">상품의 "분류" 이름별로 할인율을 정합니다. 비우거나 0 이면 할인이 없습니다. 저장하면 주문 화면·주문서에 바로 반영됩니다. (예: 꽃바구니 10)</p>
+    ${catList().map(c=>`<label>${esc(c)}</label><input class="f_rate" data-cat="${esc(c)}" type="number" min="0" max="100" step="1" inputmode="numeric" value="${catRate(c)||''}" placeholder="0">`).join('')||'<p class="small">먼저 상품 탭에서 상품의 "분류"를 입력해 주세요.</p>'}
+    <div class="err" id="rErr"></div>${catList().length?'<button class="btn full" data-act="saverates">할인율 저장</button>':''}</div>
+  <!-- [v7 구매자 안내 문구]  ← 검색어: 구매자 안내 문구   할인 안내 / 운영 목적 소개 / 영수증·결제 안내 (줄바꿈 그대로 보임) -->
+  <div class="card"><b>구매자 안내 문구 (할인 · 운영 목적 · 영수증)</b><p class="small">구매자 화면과 로그인 화면에 보이는 글입니다. 칸을 비우고 저장하면 그 안내는 사라지고, "처음 문구로 되돌리기"를 누르면 기본 문구가 다시 나옵니다.</p>
+    <label>할인 안내 (현재 할인율 목록은 자동으로 아래에 붙습니다)</label><textarea id="tDisc" rows="4" maxlength="1000">${esc(TXT('discountGuide'))}</textarea>
+    <label>이 사이트를 운영하는 목적 소개</label><textarea id="tPurp" rows="5" maxlength="1000">${esc(TXT('purposeText'))}</textarea>
+    <label>영수증·결제 안내</label><textarea id="tRcpt" rows="6" maxlength="1000">${esc(TXT('receiptGuide'))}</textarea>
+    <div class="row"><button class="btn" data-act="savetexts">안내 문구 저장</button><button class="btn gray" data-act="resettexts">처음 문구로 되돌리기</button></div></div>
+  <div class="card"><b>가게 정보 (화면 맨 아래·문의 버튼에 표시)</b><p class="small">비워 두면 해당 줄·버튼이 화면에서 사라집니다. 전화번호를 넣으면 거래처 화면에 전화·문자 문의 버튼이 생깁니다.</p>
+    <label>대표자</label><input id="iOwner" value="${esc(INFO.owner)}" placeholder="예: 홍길동"><label>전화번호 (문자·전화 문의 번호)</label><input id="iPhone" data-fmt="phone" inputmode="numeric" value="${esc(INFO.phone)}" placeholder="010-0000-0000">
+    <label>운영시간</label><input id="iHours" value="${esc(INFO.hours)}" placeholder="예: 평일 10:00–17:00 · 토 10:00–13:00"><label>가게 사업자등록번호</label><input id="iBiz" data-fmt="biz" inputmode="numeric" value="${esc(INFO.bizNo)}" placeholder="000-00-00000">
+    <button class="btn full" data-act="saveinfo">가게 정보 저장</button></div>
+  <div class="card"><b>입금 계좌 (선금·계좌이체)</b><p class="small">저장하면 주문 요약, 주문 완료 화면, 주문서, 주문 안내에 바로 표시됩니다.<br>입력 예: 국민은행 / 123456-01-234567 / 캔디플라워</p>
+    <label>은행명</label><input id="bBank" value="${esc(b.bank||'')}" placeholder="예: 국민은행"><label>계좌번호</label><input id="bAcc" inputmode="numeric" value="${esc(b.account||'')}" placeholder="예: 123456-01-234567"><label>예금주</label><input id="bHolder" value="${esc(b.holder||'')}" placeholder="예: 캔디플라워">
+    <div class="err" id="bErr"></div><button class="btn full" data-act="savebank">계좌 저장</button></div>
+  <div class="card"><b>관리자 비밀번호 바꾸기</b><p class="small">Firebase 로그인 비밀번호가 바뀝니다.</p><input id="np1" type="password" placeholder="새 비밀번호 (8자 이상)"><input id="np2" type="password" placeholder="한 번 더"><div class="err" id="err"></div><button class="btn full" data-act="setadminpw">변경</button></div>
+  <div class="card"><b>백업</b><p class="small">현재 상품·거래처·주문을 파일로 내려받습니다. (보관용)</p><button class="btn full" data-act="backup">백업 받기</button></div>`; }
+/* 주문서 인쇄: 주문 1건을 깨끗한 한 장으로 */
+/* [주문서 인쇄]  ← 검색어: 주문서 인쇄   v7: 교회명·담당자·사용처·영수증·할인 내역 포함 */
+function printOrder(o){ $('#printbox').innerHTML=`<h2 class="serif">${esc(CONFIG.SHOP_NAME)} 교회 주문서 #${o.no}</h2><p>교회 ${esc(o.customer)}${o.owner?' (담당 '+esc(o.owner)+')':''} · ${esc(o.phone)}<br>주문 ${esc(o.date)} · 받으실 날짜 ${esc(o.wish||'-')} · ${esc(o.shipName||'')}</p>${orderTable(o)}${orderInfoHTML(o)}${o.memo?`<p>요청: ${esc(o.memo)}</p>`:''}<p class="small">${esc(CONFIG.PREPAY_NOTICE)}<br>${bankHTML()}<br>${[INFO.owner,INFO.phone].filter(Boolean).map(esc).join(' ')}</p>`;
+  document.body.classList.add('printing'); const end=()=>document.body.classList.remove('printing'); addEventListener('afterprint',end,{once:true}); setTimeout(()=>window.print(),50); }
+
+/* =====================================================================
+   [동작]  버튼을 눌렀을 때 일어나는 일 (data-act 이름별) — 이벤트는 한 곳(위임)에서만 받아 "중복 클릭" 문제를 막습니다
+   ===================================================================== */
+const setErr = (m,box) => { const e=box||$('#err'); if(e) e.textContent=m; else S.msg=m; };
+document.addEventListener('click', async e=>{
+  const el=e.target.closest('[data-act]'); if(!el) return;
+  const a=el.dataset.act, id=el.dataset.id;
+  if(['file','restore','onlynew','fdate','ofilter','ship','posting','fprev','fratio','pratio'].includes(a)) return;      // change 이벤트에서 처리
+  if(el.tagName==='A') e.preventDefault();
+  if(a==='home'){ if(me&&me.role==='customer') return go('shop'); scrollTo(0,0); return; }
+  if(a==='menu') return toggleMenu();
+  if(a==='scrim'){ closeMenu(); closeSum(); $('#scrim').classList.remove('on'); return; }
+  if(a==='opensum') return openSum();
+  if(a==='closesum') return closeSum();
+  if(a==='go'){ closeMenu(true); return go(el.dataset.v); }
+  if(a==='auth'){ S.auth=el.dataset.k; S.msg=''; return render(); }
+  if(a==='login'){ if(S.busy) return; S.busy=true;
+    try{ const biz=digits($('#lbiz').value), pw=$('#lpw').value;
+      if(!pw) return setErr('비밀번호를 입력해 주세요.');
+      if(biz&&biz.length<9) return setErr('연락처(아이디)를 다시 확인해 주세요.');       /* v7: 아이디 = 연락처 숫자 */
+      /* 연락처(아이디) 칸이 비어 있으면 관리자 로그인으로 처리합니다 (비밀번호는 Firebase 가 검사) */
+      const email=biz?bizEmail(biz):CONFIG.ADMIN_EMAIL;
+      if(biz){ try{ localStorage.setItem(CONFIG.KEY+'_last',fmtPhone(biz)); }catch(x){} }
+      await signInWithEmailAndPassword(auth,email,pw);                 // 성공하면 enter() 가 알아서 화면을 바꿉니다
+    }catch(x){ setErr(authMsg(x)); } finally{ S.busy=false; } return; }
+  if(a==='join'){ if(S.busy) return; S.busy=true;
+    try{ const name=$('#jname').value.trim(), owner=$('#jowner').value.trim(), regNo=digits($('#jbiz').value), phone=$('#jphone').value.trim(), pw=$('#jpw').value, purpose=$('#jmemo').value.trim(), biz=digits(phone);   /* v7: biz = 로그인 아이디(연락처 숫자), regNo = 선택 등록번호 */
+      if(!name||!owner||!biz||!phone||!pw||!purpose) return setErr('* 표시된 칸을 모두 적어주세요.');
+      if(regNo&&regNo.length!==10) return setErr('등록번호(고유번호증·사업자등록번호)는 10자리로 입력하시거나, 없으면 비워 두세요.');
+      if(digits(phone).length<9) return setErr('연락처를 확인해 주세요.');
+      if(pw.length<6) return setErr('비밀번호는 6자 이상으로 해주세요.');
+      if(pw!==$('#jpw2').value) return setErr('비밀번호가 서로 다릅니다.');
+      if(!$('#jagree').checked) return setErr('개인정보 수집·이용에 동의해 주세요.');
+      /* 가입: ①로그인 계정 만들기 ②거래처 정보를 "승인대기"로 저장 ③나가기 (어머니가 승인해야 로그인됨) */
+      S.joining=true; let cr=null;
+      try{ cr=await createUserWithEmailAndPassword(auth,bizEmail(biz),pw);
+        await setDoc(doc(db,'customers',cr.user.uid),{id:biz,name,owner,phone,regNo,purpose,status:'승인대기',joined:new Date().toLocaleDateString('ko-KR')});
+      }catch(x){ if(cr){ try{ await cr.user.delete(); }catch(y){} } S.joining=false;
+        const m=x&&x.code==='auth/email-already-in-use'?'이미 가입된 연락처입니다. 로그인해 주세요. (비밀번호를 잊으셨다면 전화 주세요)':x&&x.code==='auth/weak-password'?'비밀번호는 6자 이상으로 해주세요.':'가입을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+        S.msg=m; return setErr(m); }
+      S.auth='login'; S.msg='가입 신청이 접수되었습니다. 승인되면 로그인할 수 있습니다.';
+      try{ await signOut(auth); }catch(x){} S.joining=false; render();
+    }finally{ S.busy=false; } return; }
+  if(a==='adminlogin'){ if(S.busy) return; S.busy=true;
+    try{ await signInWithEmailAndPassword(auth,CONFIG.ADMIN_EMAIL,$('#apw').value); S.msg=''; }          // 성공하면 enter() 가 관리자 화면을 그립니다
+    catch(x){ S.msg=authMsg(x).replace('연락처(아이디) 또는 ',''); render(); }
+    finally{ S.busy=false; } return; }
+  if(a==='logout'){ cart={}; saveCart(); S.view='shop'; S.lastId=''; closeMenu(true); if(location.hash) history.replaceState(null,'',location.pathname+location.search); try{ await signOut(auth); }catch(x){} return; }
+  /* --- 주문 --- */
+  if(a==='cat'){ S.cat=el.dataset.c; return renderGrid(); }
+  if(a==='plus') return setQty(id,(cart[id]||0)+1);
+  if(a==='minus') return setQty(id,(cart[id]||0)-1);
+  if(a==='rm'){ delete cart[id]; saveCart(); return refreshCart(id); }
+  if(a==='submit'){ if(S.busy) return; const err=validateOrder(); const se=$('#subErr'); if(err){ if(se) se.textContent=err; toast(err); return; }
+    S.busy=true; const btn=$('#btnSubmit'); if(btn){ btn.disabled=true; btn.textContent='보내는 중...'; }
+    try{ const L=cartLines(), T=totals(L), now=new Date(), pad=n=>String(n).padStart(2,'0');
+      /* 주문번호: 날짜별 순번 (예: 261126-001). 서버에서 순번을 1씩 올리므로 동시에 주문해도 겹치지 않습니다 */
+      const ymd=String(now.getFullYear()).slice(2)+pad(now.getMonth()+1)+pad(now.getDate()), id='o'+Date.now()+Math.random().toString(36).slice(2,6); let o=null;
+      /* 순번 올리기 + 재고 확인·차감 + 주문서 저장을 "한 덩어리"로: 하나라도 안 되면 전부 취소됩니다 (재고 초과 차감 방지) */
+      await runTransaction(db, async tx=>{
+        const cref=doc(db,'counters',ymd), cs=await tx.get(cref), need=[];
+        const sset=await tx.get(doc(db,'settings','main')), srates=(sset.exists()&&sset.data().catDiscount)||[];      // [v7] 서버의 현재 분류별 할인율
+        for(const l of L){ const pr=doc(db,'products',l.pid), ps=await tx.get(pr); if(!ps.exists()) throw new Error('삭제된 품목이 있습니다. 화면을 확인해 주세요.'); const pd=ps.data();
+          if(pd.soldOut||!(pd.price>0)) throw new Error(`${pd.name}은(는) 지금 주문할 수 없습니다.`);
+          if(pd.price!==l.price) throw new Error(`${pd.name} 가격이 바뀌었습니다. 화면을 확인하고 다시 주문해 주세요.`);
+          /* [v7] 화면의 할인율이 서버의 현재 할인율과 다르면(관리자가 방금 바꿈) 주문을 막고 다시 확인하게 합니다 */
+          { const sr=srates.find(x=>x&&x.cat===(pd.cat||'')), r2=(sr&&Number(sr.rate)>0&&Number(sr.rate)<=100)?Number(sr.rate):0;
+            if(r2!==(l.rate||0)) throw new Error(`${pd.name} 할인율이 바뀌었습니다. 화면을 새로 확인하고 다시 주문해 주세요.`); }
+          if(pd.stock!=null){ if(pd.stock<l.qty) throw new Error(`${pd.name} 재고가 부족합니다. (남은 수량 ${pd.stock}${pd.unit})`); need.push([pr,pd.stock-l.qty]); } }
+        const n=(cs.exists()?cs.data().n:0)+1; tx.set(cref,{n});
+        o={id,no:ymd+'-'+String(n).padStart(3,'0'),ts:Date.now(),cid:me.uid,customer:me.name,biz:me.id,phone:me.phone,date:now.toLocaleString('ko-KR'),wish:S.form.wish,memo:S.form.memo.trim(),lines:L,
+          sub:T.sub,disc:T.disc,fee:T.fee,feeNote:T.note,total:T.total,shipId:T.ship.id,shipName:T.ship.name,status:'접수',
+          /* [v7 새 주문 정보] owner=담당자, regNo=등록번호, use/useD=사용처, receipt=영수증 요청 */
+          owner:me.owner||'',regNo:me.regNo||'',use:S.form.use,useD:String(S.form.useD||'').trim(),
+          receipt:{type:S.form.rc||'필요없음',no:(S.form.rc&&S.form.rc!=='필요없음')?String(S.form.rcNo||'').trim():'',mail:(S.form.rc&&S.form.rc!=='필요없음')?String(S.form.rcMail||'').trim():''}};
+        tx.set(doc(db,'orders',id),o); need.forEach(([pr,st])=>tx.update(pr,{stock:st}));
+      });
+      if(!DB.orders.some(x=>x.id===id)) DB.orders.push(o);
+      cart={}; saveCart(); cartMsg={}; saveMsg(); S.form.memo=''; S.form.use=''; S.form.useD=''; S.form.rc='필요없음'; S.form.rcNo=''; S.form.rcMail=''; S.lastId=id; closeSum(); go('done');
+    }catch(x){ console.error(x); const m=(x&&x.message&&!x.code)?x.message:'주문을 보내지 못했습니다. 인터넷이 불안정하거나 재고가 바뀌었을 수 있어요. 화면을 확인하고 다시 시도해 주세요.'; if(se) se.textContent=m; toast(m); }
+    finally { S.busy=false; const b2=$('#btnSubmit'); if(b2){ b2.disabled=false; b2.textContent='주문 보내기'; } } return; }
+  if(a==='reorder'){ cart={}; DB.orders.find(o=>o.id===id).lines.forEach(l=>{ const p=DB.products.find(x=>x.id===l.pid); if(p&&pOK(p)) cart[l.pid]=Math.min(Math.max(l.qty,pMin(p)),pMax(p)); }); saveCart(); toast('장바구니에 담았어요. 수량을 확인해 주세요.'); return go('shop'); }
+  if(a==='cancel'){ if(!confirm('이 주문을 취소할까요?')) return; const o=DB.orders.find(x=>x.id===id); if(!o||o.status!=='접수') return; await fbRun(()=>updateDoc(doc(db,'orders',id),{status:'취소'}),'주문을 취소했습니다.'); return; }
+  if(a==='copyorder') return copy(orderText(DB.orders.find(o=>o.id===id)));
+  if(a==='shareorder'){ const t=orderText(DB.orders.find(o=>o.id===id)); if(navigator.share){ try{ await navigator.share({title:CONFIG.SHOP_NAME+' 주문서',text:t}); }catch(x){} } else copy(t); return; }
+  if(a==='printorder') return printOrder(DB.orders.find(o=>o.id===id));
+  /* --- 관리자 --- */
+  /* --- 가게 정보 / 입금 계좌 저장 (관리자) --- */
+  if(a==='saveinfo'){ await fbRun(()=>setDoc(doc(db,'public','info'),{owner:$('#iOwner').value.trim(),phone:$('#iPhone').value.trim(),hours:$('#iHours').value.trim(),bizNo:$('#iBiz').value.trim()}),'저장했습니다.'); return; }
+  if(a==='savebank'){ const bank=$('#bBank').value.trim(), account=$('#bAcc').value.trim(), holder=$('#bHolder').value.trim();
+    if(account&&!/^[\d\- ]{6,}$/.test(account)) return setErr('계좌번호는 숫자와 - 만 입력해 주세요. (예: 123456-01-234567)',$('#bErr'));
+    if(account&&(!bank||!holder)) return setErr('은행명과 예금주도 입력해 주세요.',$('#bErr'));
+    await fbRun(()=>setDoc(doc(db,'settings','main'),{bank:{bank,account,holder}},{merge:true}),'계좌를 저장했습니다. 거래처 화면에 바로 반영됩니다.'); return; }
+  /* --- 사진 소식 --- */
+  if(a==='fmore') return feedLoad(false);
+  if(a==='fpost') return uploadPost();
+  if(a==='flike') return toggleLike(id);
+  if(a==='fcm') return toggleComments(id);
+  if(a==='fcsend') return sendComment(id);
+  if(a==='fcdel') return deleteComment(id,el.dataset.c);
+  if(a==='fdel') return deletePost(id);
+  if(a==='fviews') return showViewers(id);
+  if(a==='fshare') return sharePost(id);
+  /* [v7 새 주문 알림 버튼]  ackorders=알림 확인하고 접수 주문 보기 / enotify=바탕화면 알림 허용 요청 */
+  if(a==='ackorders'){ S.newNos=[]; document.title=BASE_TITLE; S.tab='ord'; S.ofilter='접수'; return render(); }
+  if(a==='enotify'){ try{ await Notification.requestPermission(); }catch(x){} return render(); }
+  /* [v7 분류별 할인율 저장]  settings/main 의 catDiscount 목록 전체를 새로 저장합니다 (0 인 분류는 목록에서 빠짐) */
+  if(a==='saverates'){ const arr=[]; let bad=false; document.querySelectorAll('.f_rate').forEach(i=>{ const v=i.value.trim(); if(v==='') return; const n=Number(v); if(!Number.isFinite(n)||n<0||n>100){ bad=true; return; } const r=Math.round(n); if(r>0) arr.push({cat:i.dataset.cat,rate:r}); });
+    if(bad) return setErr('할인율은 0~100 사이 숫자로 입력해 주세요.',$('#rErr'));
+    await fbRun(()=>setDoc(doc(db,'settings','main'),{catDiscount:arr},{mergeFields:['catDiscount']}),'할인율을 저장했습니다. 주문 화면에 바로 반영됩니다.'); return; }
+  /* [v7 구매자 안내 문구 저장 / 처음 문구로 되돌리기]  서버 public/texts 문서 */
+  if(a==='savetexts'){ await fbRun(()=>setDoc(doc(db,'public','texts'),{discountGuide:$('#tDisc').value.trim(),purposeText:$('#tPurp').value.trim(),receiptGuide:$('#tRcpt').value.trim()}),'안내 문구를 저장했습니다.'); return; }
+  if(a==='resettexts'){ if(confirm('세 가지 안내 문구를 처음(기본) 문구로 되돌릴까요?')) await fbRun(()=>deleteDoc(doc(db,'public','texts')),'처음 문구로 되돌렸습니다.'); return; }
+  if(a==='tab'){ S.tab=el.dataset.t; return render(); }
+  if(a==='copysum'){ const A=aggregate(); return copy(`[${CONFIG.SHOP_NAME} 구입 목록]\n`+Object.entries(A.byItem).map(([n,b])=>`- ${n} ${b.qty}${b.unit} (${b.stems}송이)`).join('\n')+`\n총 받을 금액: ${won(A.total)}`); }
+  if(a==='csv'){ const A=aggregate(); const q=s=>'"'+String(s).replace(/"/g,'""')+'"'; return download('주문집계.csv','\ufeff품목,수량,단위,송이수,금액\n'+Object.entries(A.byItem).map(([n,b])=>`${q(n)},${b.qty},${q(b.unit)},${b.stems},${b.sum}`).join('\n')+'\n\n교회,연락처,건수,금액\n'+Object.entries(A.byCus).map(([n,b])=>`${q(n)},${fmtPhone(b.biz)},${b.n},${b.sum}`).join('\n'),'text/csv'); }
+  if(a==='print') return window.print();
+  if(a==='done'){ const o=DB.orders.find(x=>x.id===id); await fbRun(()=>updateDoc(doc(db,'orders',id),{status:o.status==='완료'?'접수':'완료'})); return; }
+  /* [주문 보관·재고 되돌리기]  ← 검색어: 재고 되돌리기   삭제 대신 "보관"하고, 취소된 주문은 버튼으로 재고를 되돌립니다 */
+  if(a==='admincancel'){ if(confirm('이 주문을 취소 처리할까요?\n취소 후 "재고 되돌리기"를 눌러야 재고가 돌아옵니다.')) await fbRun(()=>updateDoc(doc(db,'orders',id),{status:'취소'})); return; }
+  if(a==='restock'){ const o=DB.orders.find(x=>x.id===id); if(!o||o.stockRestored) return; const b=writeBatch(db); let n=0;
+    o.lines.forEach(l=>{ const p=DB.products.find(x=>x.id===l.pid); if(p&&p.stock!=null){ b.update(doc(db,'products',p.id),{stock:increment(l.qty)}); n++; } });
+    b.update(doc(db,'orders',id),{stockRestored:true}); await fbRun(()=>b.commit(), n?'재고를 되돌렸습니다.':'재고를 관리하는 상품이 없어 표시만 했습니다.'); return; }
+  if(a==='archive'){ const o=DB.orders.find(x=>x.id===id); if(o&&o.status==='취소'&&!o.stockRestored&&!confirm('재고를 아직 되돌리지 않았습니다. 그래도 보관할까요?')) return; await fbRun(()=>updateDoc(doc(db,'orders',id),{archived:true}),'보관했습니다.'); return; }
+  if(a==='unarchive'){ await fbRun(()=>updateDoc(doc(db,'orders',id),{archived:false})); return; }
+  if(a==='delorder'){ if(confirm('이 주문을 영구 삭제할까요? 되돌릴 수 없습니다.')) await fbRun(()=>deleteDoc(doc(db,'orders',id))); return; }
+  if(a==='addprod'){ const pid='p'+Date.now(); await fbRun(()=>setDoc(doc(db,'products',pid),{id:pid,name:'새 상품',cat:'',price:0,unit:'단',per:10,stock:null,minQty:1,desc:'',img:'',soldOut:false,ribbon:false,ratio:'4/3',ord:-Date.now()})); return; }
+  if(a==='seedprod'){ const b=writeBatch(db); DEMO.products.forEach((p,i)=>b.set(doc(db,'products',p.id),Object.assign({},p,{ord:i}))); await fbRun(()=>b.commit(),'샘플 상품을 넣었습니다. 이름·가격을 실제 값으로 고쳐 주세요.'); return; }
+  if(a==='saveprod'){ const box=el.closest('[data-pid]'), q=s=>box.querySelector(s);
+    const d={name:q('.f_name').value.trim()||'이름 없음', cat:q('.f_cat').value.trim(), price:toInt(q('.f_price').value,99999999), unit:q('.f_unit').value.trim()||'단', per:Math.max(1,toInt(q('.f_per').value,9999)),
+      minQty:Math.max(1,toInt(q('.f_min').value,9999)), desc:q('.f_desc').value.trim(), soldOut:q('.f_sold').checked, ribbon:q('.f_ribbon').checked, ratio:q('.f_ratio').value};
+    const st=q('.f_stock').value.trim(); d.stock=st===''?null:toInt(st,999999); const u=q('.f_img').value.trim(); if(u) d.img=u;
+    await fbRun(()=>setDoc(doc(db,'products',id),d,{merge:true}),'저장했습니다.'); return; }
+  if(a==='delprod'){ if(confirm('상품을 삭제할까요?')){ delete cart[id]; saveCart(); await fbRun(()=>deleteDoc(doc(db,'products',id))); } return; }
+  if(a==='approve'){ await fbRun(()=>updateDoc(doc(db,'customers',cusOf(id).uid),{status:'승인'}),'승인했습니다.'); return; }
+  if(a==='block'){ await fbRun(()=>updateDoc(doc(db,'customers',cusOf(id).uid),{status:'중지'}),'이용을 중지했습니다.'); return; }
+  if(a==='delcus'){ if(confirm('거래처 정보를 삭제할까요?\n(이미 한 주문은 남습니다. 같은 사업자번호로 다시 가입하게 하려면 Firebase 콘솔 > Authentication 에서 해당 계정도 삭제해야 합니다)')) await fbRun(()=>deleteDoc(doc(db,'customers',cusOf(id).uid))); return; }
+  if(a==='addcus'){ if(S.busy) return; const n=$('#an').value.trim(), o=$('#ao').value.trim(), b=digits($('#ab').value), ph=$('#ap').value.trim(), pw=$('#aw').value;
+    if(!n||!o||!ph||pw.length<6) return setErr('필수 칸(등록번호 제외)을 모두 적어주세요 (비밀번호 6자 이상).'); const lid=digits(ph); if(lid.length<9) return setErr('연락처를 확인해 주세요.'); if(b&&b.length!==10) return setErr('등록번호는 10자리로 입력하거나 비워 두세요.');
+    if(cusOf(lid)) return setErr('이미 등록된 연락처입니다.');          /* v7: 아이디 = 연락처 숫자(lid), b = 선택 등록번호 */
+    S.busy=true; if(document.activeElement&&document.activeElement.blur) document.activeElement.blur(); setErr('등록하는 중...');
+    /* 관리자가 로그아웃되지 않도록 가입은 "보조 앱"으로 처리 → ①로그인 계정 만들기 ②거래처 정보 저장 ③목록에 즉시 표시 */
+    let sec=null; try{ sec=initializeApp(CONFIG.FIREBASE,'sec'+Date.now()); const sa=getAuth(sec), email=bizEmail(lid); let user=null, made=false;
+      try{ user=(await createUserWithEmailAndPassword(sa,email,pw)).user; made=true; }
+      catch(x){ if(x&&x.code==='auth/email-already-in-use'){        // 예전에 계정만 만들어지고 정보 저장이 안 된 경우를 복구
+          try{ user=(await signInWithEmailAndPassword(sa,email,pw)).user; }catch(y){ throw Object.assign(new Error('이 연락처는 이미 로그인 계정이 있습니다. Firebase 콘솔 > Authentication 에서 그 계정을 삭제한 뒤 다시 등록해 주세요.'),{code:'custom'}); } } else throw x; }
+      const prof={id:lid,name:n,owner:o,phone:ph,regNo:b,purpose:'관리자 직접 등록',status:'승인',joined:new Date().toLocaleDateString('ko-KR')};
+      try{ await setDoc(doc(db,'customers',user.uid),prof); }catch(x){ if(made){ try{ await user.delete(); }catch(y){} } throw x; }   // 저장 실패 시 만든 계정도 되돌림
+      try{ await signOut(sa); }catch(x){}
+      DB.customers.unshift(Object.assign({},prof,{uid:user.uid})); S.cusOpen=false; toast('등록했습니다. 거래처 목록에서 확인하세요.'); render();
+    }catch(x){ console.error(x); const c=x&&x.code; setErr(c==='custom'?x.message:c==='permission-denied'?'저장 권한이 없습니다. firestore.rules 와 관리자 UID 를 확인해 주세요.':c==='auth/weak-password'?'비밀번호는 6자 이상으로 해주세요.':'등록하지 못했습니다. 잠시 후 다시 시도해 주세요.'); }
+    finally{ S.busy=false; if(sec) deleteApp(sec).catch(()=>{}); } return; }
+  if(a==='toggleopen'){ await fbRun(()=>setDoc(doc(db,'settings','main'),{open:!DB.settings.open,notice:DB.settings.notice||''},{merge:true})); return; }
+  if(a==='savenotice'){ await fbRun(()=>setDoc(doc(db,'settings','main'),{notice:$('#notice').value.trim(),open:DB.settings.open!==false},{merge:true}),'저장했습니다.'); return; }
+  if(a==='setadminpw'){ const p=$('#np1').value; if(p.length<8) return setErr('8자 이상으로 해주세요.'); if(p!==$('#np2').value) return setErr('두 번 입력한 값이 다릅니다.');
+    try{ await updatePassword(auth.currentUser,p); $('#np1').value=$('#np2').value=''; toast('관리자 비밀번호를 바꿨습니다.'); }
+    catch(x){ setErr(x&&x.code==='auth/requires-recent-login'?'보안을 위해 한 번 나갔다가 다시 로그인한 뒤 바꿔 주세요.':'바꾸지 못했습니다. 잠시 후 다시 시도해 주세요.'); } return; }
+  if(a==='backup') return download('캔디플라워_백업_'+todayStr()+'.json',JSON.stringify(DB),'application/json');
+
+});
+/* 입력 칸 / 선택 변경 */
+document.addEventListener('input',e=>{ const t=e.target;
+  if(t.id==='q'){ S.q=t.value; renderGrid(); return; }
+  if(t.dataset.q){ const n=toInt(t.value,999999); if(t.value!==''&&String(n)!==t.value.replace(/^0+(?=\d)/,'')) t.value=n; }   // 숫자만 허용(음수·글자 제거)
+  if(t.id==='fMemo') S.form.memo=t.value;
+  /* [v7] 리본·카드 문구 / 사용처 상세 / 영수증 번호·이메일: 글자를 칠 때마다 상태에 저장 (화면은 다시 그리지 않음) */
+  if(t.dataset.msg){ (cartMsg[t.dataset.msg]=cartMsg[t.dataset.msg]||{})[t.dataset.k]=t.value; saveMsg(); return; }
+  if(t.id==='fUseD') S.form.useD=t.value; if(t.id==='fRcNo') S.form.rcNo=t.value; if(t.id==='fRcMail') S.form.rcMail=t.value; });
+document.addEventListener('change',e=>{ const t=e.target, a=t.dataset.act;
+  if(t.dataset.q){ setQty(t.dataset.q,t.value); t.value=cart[t.dataset.q]||0; return; }                     // 직접 입력 확정
+  if(t.id==='fWish'){ S.form.wish=t.value; const w=$('#wishWarn'); if(w) w.textContent=t.value&&new Date(t.value+'T00:00:00').getDay()===0?'일요일은 휴무예요. 다른 날짜를 선택해 주세요.':(t.value&&t.value<todayStr()?'오늘 이전 날짜는 선택할 수 없어요.':''); return; }
+  if(t.id==='fUse'){ S.form.use=t.value; return; }                                                  // [v7] 사용처 종류 선택
+  if(t.id==='fRc'){ S.form.rc=t.value; if(S.form.rc!=='필요없음'&&!S.form.rcNo&&me&&me.regNo) S.form.rcNo=fmtBiz(me.regNo); rcRefresh(); return; }   // [v7] 영수증 종류 선택(등록번호가 있으면 미리 채움)
+  if(a==='ship'){ S.form.ship=t.value; return updateSummary(); }
+  if(a==='posting'){ fbRun(()=>setDoc(doc(db,'settings','main'),{customerPosting:t.checked},{merge:true}),t.checked?'거래처도 사진을 올릴 수 있습니다.':'거래처 사진 올리기를 껐습니다.'); return; }
+  if(a==='pratio'){ const im=document.querySelector('#pv_'+t.dataset.id+' .pimg'); if(im){ const r=t.value; if(im.tagName!=='IMG'){ im.style.aspectRatio=(r==='auto'?'4/3':r); } else if(r==='auto'){ im.classList.add('auto'); im.style.aspectRatio=''; } else { im.classList.remove('auto'); im.style.aspectRatio=r; } } return; }    // 상품 사진 비율 미리보기
+  if(a==='fratio'){ applyPrevRatio(); return; }
+  if(a==='fprev'){ const f=t.files[0], box=$('#fPrevBox'); if(f&&box){ $('#fPrev').src=URL.createObjectURL(f); box.classList.remove('hide'); applyPrevRatio(); } return; }
+  if(a==='onlynew'){ S.onlyNew=t.checked; return render(); } if(a==='fdate'){ S.fdate=t.value; return render(); } if(a==='ofilter'){ S.ofilter=t.value; return render(); }
+  if(a==='file'&&t.files[0]){ uploadProductPhoto(t.dataset.id,t.files[0]); t.value=''; return; } });
+document.addEventListener('keydown',e=>{ if(e.key==='Escape'){ closeMenu(); closeSum(); } if(e.key==='Enter'&&e.target.dataset&&e.target.dataset.q){ e.preventDefault(); e.target.blur(); } if(e.key==='Enter'&&e.target.dataset&&e.target.dataset.ci){ e.preventDefault(); sendComment(e.target.dataset.ci); } });
+
+
+
+/* =====================================================================
+   [사진 처리]  ← 검색어: 사진 처리
+   · 사진은 올리기 전에 가로세로 1000px 이하·약 150KB 이하 JPG 로 줄여서, 글 내용과 "따로" 서버 photos 문서에 저장합니다
+   · 화면에 보일 때만 하나씩 가져옵니다(지연 로딩). 사진이 너무 크거나 저장에 실패하면 안내 문구가 나옵니다
+   · 나중에 Firebase Storage(유료 Blaze 요금제)로 옮기고 싶으면 uploadPhotoData()/loadPhoto() 두 함수만 바꾸면 됩니다
+   ===================================================================== */
+const photoCache = new Map();
+/* Firebase 사진 저장 오류를 원인별로 구분해 표시 */
+const photoErr = x => {
+  const code=String((x&&x.code)||'').toLowerCase(), msg=String((x&&x.message)||'');
+  console.error('[Candy Flower 사진 업로드 오류]',{code,message:msg,error:x});
+  if(code.includes('permission-denied')) return 'Firebase 권한 거부(permission-denied): Firestore 규칙에서 소식 글(feed) 또는 사진(photos) 저장을 차단했습니다. 함께 제공된 firestore.rules를 적용해 주세요.';
+  if(code.includes('unauthenticated')) return '로그인 인증이 만료되었습니다. 다시 로그인한 뒤 올려 주세요.';
+  if(code.includes('resource-exhausted')) return 'Firebase 저장 용량 또는 사용량 한도에 도달했습니다.';
+  if(code.includes('unavailable')||code.includes('deadline-exceeded')) return 'Firebase 서버 연결이 원활하지 않습니다. 잠시 후 다시 시도해 주세요.';
+  if(code.includes('invalid-argument')) return '사진 데이터 형식이나 크기가 올바르지 않습니다.';
+  if(msg&&!code) return msg;
+  return `사진을 올리지 못했습니다${code?' ('+code+')':''}. 자세한 원인은 브라우저 개발자 도구 콘솔을 확인해 주세요.`;
+};
+function compressImage(file,maxPx){ return new Promise((res,rej)=>{
+  if(!file||!/^image\//.test(file.type)) return rej(new Error('사진 파일만 올릴 수 있어요.'));
+  if(file.size>20*1024*1024) return rej(new Error('사진이 너무 큽니다. (20MB 이하)'));
+  const url=URL.createObjectURL(file), im=new Image();
+  im.onerror=()=>{ URL.revokeObjectURL(url); rej(new Error('사진을 읽지 못했습니다. 다른 사진으로 해 주세요.')); };
+  im.onload=()=>{ URL.revokeObjectURL(url); let px=Math.min(1000,maxPx||CONFIG.PHOTO_MAX_PX), q=.8;
+    for(let i=0;i<8;i++){ const s=Math.min(1,px/Math.max(im.width,im.height)), c=document.createElement('canvas'); c.width=Math.max(1,Math.round(im.width*s)); c.height=Math.max(1,Math.round(im.height*s));
+      c.getContext('2d').drawImage(im,0,0,c.width,c.height); const d=c.toDataURL('image/jpeg',q); if(d.length<=CONFIG.PHOTO_MAX_CHARS) return res(d); if(q>.5) q-=.1; else px=Math.round(px*.8); }
+    rej(new Error('사진을 충분히 줄이지 못했습니다. 다른 사진으로 해 주세요.')); };
+  im.src=url; }); }
+async function uploadPhotoData(id,data){ await setDoc(doc(db,'photos',id),{data,ts:Date.now()}); photoCache.set(id,data); }
+async function loadPhoto(id){ if(photoCache.has(id)) return photoCache.get(id);
+  try{ const s=await getDoc(doc(db,'photos',id)); const d=s.exists()?s.data().data:''; if(d) photoCache.set(id,d); return d; }catch(e){ console.error(e); return ''; } }
+let photoIO=null;
+function observePhotos(root){ if(!root) return; const els=root.querySelectorAll('[data-photo]'); if(!els.length) return;
+  if(!('IntersectionObserver' in window)){ els.forEach(fillPhoto); return; }
+  if(!photoIO) photoIO=new IntersectionObserver(es=>es.forEach(e=>{ if(e.isIntersecting){ photoIO.unobserve(e.target); fillPhoto(e.target); } }),{rootMargin:'300px'});
+  els.forEach(el=>photoIO.observe(el)); }
+async function fillPhoto(el){ const d=await loadPhoto(el.dataset.photo); if(!d||!el.isConnected) return; const img=document.createElement('img'); img.className=el.className.replace(/\bph\b/,'').trim(); img.alt=el.dataset.alt||''; img.src=d;
+  const r=el.dataset.ratio||'auto'; if(r==='auto'){ img.classList.add('auto'); img.style.cssText=''; } else img.style.cssText='aspect-ratio:'+r+';'; el.replaceWith(img); }
+/* 상품 사진: 주소(img)가 있으면 그것을, 올린 사진(hasImg)이면 서버 사진 문서를 가져옵니다 */
+/* 상품 사진 보이는 비율 선택지: [값, 화면에 표시되는 이름]. 사진은 어느 비율이든 잘리지 않고 통째로 보입니다 */
+const RATIOS=[['4/3','가로 4:3 (기본)'],['1/1','정사각형 1:1'],['3/4','세로 3:4'],['auto','원본 비율']];
+const ratioOpts = sel => RATIOS.map(([v,n])=>`<option value="${v}" ${(sel||'4/3')===v?'selected':''}>${n}</option>`).join('');
+function prodImg(p){ const r=p.ratio||'4/3', auto=r==='auto', st=auto?'':'aspect-ratio:'+r, ph=`aspect-ratio:${auto?'4/3':r}`;
+  if(p.img) return `<img class="pimg${auto?' auto':''}" style="${st}" loading="lazy" src="${esc(p.img)}" alt="${esc(p.name)}">`;
+  if(p.hasImg){ const c=photoCache.get(p.id); return c?`<img class="pimg${auto?' auto':''}" style="${st}" src="${c}" alt="${esc(p.name)}">`:`<div class="pimg ph" style="${ph}" data-photo="${p.id}" data-ratio="${r}" data-alt="${esc(p.name)}">${logo('')}</div>`; }
+  return `<div class="pimg ph" style="${ph}">${logo('')}</div>`; }
+async function uploadProductPhoto(pid,file){ try{ toast('사진을 줄이는 중...');
+    const card=document.querySelector(`[data-pid="${pid}"]`), sel=s=>card?card.querySelector(s):null, px=+(sel('.f_px')?sel('.f_px').value:0)||CONFIG.PHOTO_MAX_PX;
+    const d=await compressImage(file,px); await uploadPhotoData(pid,d); await updateDoc(doc(db,'products',pid),{hasImg:true,img:''});
+    const r=sel('.f_ratio')?sel('.f_ratio').value:'4/3', pv=$('#pv_'+pid); if(pv) pv.innerHTML=`<img class="pimg${r==='auto'?' auto':''}" style="${r==='auto'?'':'aspect-ratio:'+r}" src="${d}" alt="">`;
+    toast('사진을 넣었습니다.'); }catch(x){ console.error(x); toast(photoErr(x)); } }
+
+/* =====================================================================
+   [사진 소식]  ← 검색어: 사진 소식    인스타 같은 사진 피드 (좋아요·댓글·조회수)
+   · 글은 8개씩 불러오고 "더 보기"로 이어집니다 (CONFIG.FEED_PAGE)
+   · 좋아요/댓글을 누르면 그 글 칸만 다시 그립니다 (refreshPost) — 화면 전체를 다시 그리지 않음
+   · 조회수: 거래처 1명당 글마다 1번만 기록(문서 이름 = 거래처 UID) → 새로고침해도 중복 집계 안 됨. 관리자만 볼 수 있습니다
+   · 거래처 사진 올리기는 관리자 > 소식 탭의 스위치로 켜고 끕니다 (서버 규칙도 같은 조건을 확인)
+   ===================================================================== */
+let F = {posts:[],last:null,more:false,loaded:false,loading:false,cm:{},cmOpen:{},cc:{},lk:{},lp:{},vc:{},vw:{}};
+let viewIO = null;
+function feedReset(){ F={posts:[],last:null,more:false,loaded:false,loading:false,cm:{},cmOpen:{},cc:{},lk:{},lp:{},vc:{},vw:{}}; if(viewIO){ viewIO.disconnect(); viewIO=null; } }
+const timeAgo = ts => { const m=Math.floor((Date.now()-ts)/60000); if(m<1) return '방금'; if(m<60) return m+'분 전'; const h=Math.floor(m/60); if(h<24) return h+'시간 전'; const d=Math.floor(h/24); return d<7?d+'일 전':new Date(ts).toLocaleDateString('ko-KR'); };
+const canPost = () => !!me && (me.role==='admin' || (me.role==='customer' && DB.settings.customerPosting));
+const viewedKey = () => CONFIG.KEY+'_viewed_'+(me?me.uid:'');
+const getViewed = () => { try{ return new Set(JSON.parse(localStorage.getItem(viewedKey())||'[]')); }catch(e){ return new Set(); } };
+/* [피드 아이콘] 하트·댓글·공유·조회수 (선 그림) */
+const IC = {
+  heart:`<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>`,
+  cmt:`<svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>`,
+  send:`<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>`,
+  eye:`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`
+};
+/* 글 올릴 때 고르는 사진 크기·비율. 비율을 바꿔도 사진은 잘리지 않고 통째로 보입니다 */
+const FEED_RATIOS=[['auto','원본 비율'],['1/1','정사각형 1:1'],['4/5','세로 4:5'],['4/3','가로 4:3']];
+function feedHTML(){ return `<div class="feedwrap"><p class="eyebrow">Photo Feed</p><h2>사진 소식</h2>${postFormHTML()}<div id="feed"></div><button class="btn ghost full hide" id="fmore" data-act="fmore" style="margin-top:4px">더 보기</button></div>`; }
+function feedTab(){ return `<div class="feedwrap"><div class="card"><label class="chk" style="margin:0"><input type="checkbox" ${DB.settings.customerPosting?'checked':''} data-act="posting"> 거래처도 사진을 올릴 수 있게 하기</label></div>${postFormHTML()}<p class="small" id="vsum">조회수는 글이 화면에 보일 때 집계됩니다. 눈 모양 숫자를 누르면 본 사람 이름이 나옵니다.</p><div id="feed"></div><button class="btn ghost full hide" id="fmore" data-act="fmore" style="margin-top:4px">더 보기</button></div>`; }
+function postFormHTML(){ if(!canPost()) return '';
+  return `<div class="card"><b>사진 올리기</b><label class="fpick"><input type="file" id="fFile" accept="image/*" data-act="fprev" hidden>📷 사진 고르기</label>
+   <div class="fprevbox hide" id="fPrevBox"><img id="fPrev" alt="미리보기"></div>
+   <div class="row"><div><label>올리는 사진 크기</label><select id="fPx"><option value="600">작게 600px (가장 가벼움)</option><option value="800" selected>보통 800px</option><option value="1000">크게 1000px</option></select></div>
+   <div><label>보이는 비율</label><select id="fRatio" data-act="fratio">${FEED_RATIOS.map(([v,n])=>`<option value="${v}">${n}</option>`).join('')}</select></div></div>
+   <textarea id="fCap" rows="2" maxlength="300" placeholder="설명 (선택)"></textarea><div class="err" id="fErr"></div><button class="btn full" id="fPostBtn" data-act="fpost">올리기</button></div>`; }
+function applyPrevRatio(){ const box=$('#fPrevBox'), sel=$('#fRatio'); if(!box||!sel) return; const r=sel.value; box.style.aspectRatio=r==='auto'?'':r; const im=$('#fPrev'); if(im) im.style.height=r==='auto'?'auto':'100%'; }
+function feedStart(){ if(!db||!me) return; if(F.loaded) renderFeed(); else feedLoad(true); }
+async function feedLoad(reset){
+  if(F.loading) return; if(reset) feedReset(); F.loading=true;
+  try{ const qy=F.last?query(collection(db,'feed'),orderBy('ts','desc'),startAfter(F.last),limit(CONFIG.FEED_PAGE)):query(collection(db,'feed'),orderBy('ts','desc'),limit(CONFIG.FEED_PAGE));
+    const s=await getDocs(qy); s.docs.forEach(d=>F.posts.push(Object.assign({},d.data(),{id:d.id})));
+    if(s.docs.length) F.last=s.docs[s.docs.length-1]; F.more=s.docs.length===CONFIG.FEED_PAGE; F.loaded=true;
+  }catch(e){ console.error(e); toast('소식을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.'); }
+  F.loading=false; renderFeed(); }
+function renderFeed(){ const box=$('#feed'); if(!box) return;
+  box.innerHTML=F.posts.length?F.posts.map(postHTML).join(''):`<div class="card">${F.loaded?'아직 올라온 소식이 없어요.':'불러오는 중...'}</div>`;
+  const m=$('#fmore'); if(m) m.classList.toggle('hide',!F.more);
+  observePhotos(box); watchPosts(box); F.posts.forEach(p=>paintPost(p.id)); sumViews(); }
+/* [글 한 개 모양]  ← 검색어: 글 한 개   위에서부터: 프로필 줄 / 사진 / 버튼줄 / 좋아요 수 / 설명 / 댓글 / 댓글 입력 */
+function postHTML(p){ const adm=me.role==='admin', mine=p.uid===me.uid, nm=(p.name||'?').trim(), r=p.ratio||'auto', auto=r==='auto', lk=F.lk[p.id]||{n:0,mine:false};
+  const photo=photoCache.has(p.id)?`<img class="fimg${auto?' auto':''}" style="${auto?'':'aspect-ratio:'+r}" src="${photoCache.get(p.id)}" alt="">`
+    :`<div class="fimg ph" style="aspect-ratio:${auto?'4/3':r}" data-photo="${p.id}" data-ratio="${r}" data-alt="${esc((p.caption||'').slice(0,40))}">${logo('')}</div>`;
+  return `<article class="post" id="post_${p.id}" data-post="${p.id}">
+   <div class="phead"><div class="av${p.role==='admin'?' admin':''}">${esc(nm.charAt(0))}</div><div class="pmeta"><b>${esc(nm)}</b>${p.role==='admin'?'<span class="tag">운영자</span>':''}<span class="ptime">${esc(timeAgo(p.ts))}</span></div>${(adm||mine)?`<button class="lnk" data-act="fdel" data-id="${p.id}">삭제</button>`:''}</div>
+   <div class="pwrap">${photo}<div class="bigheart">${IC.heart}</div></div>
+   <div class="pact"><button class="abtn like${lk.mine?' on':''}" data-act="flike" data-id="${p.id}" aria-label="좋아요">${IC.heart}</button><button class="abtn" data-act="fcm" data-id="${p.id}" aria-label="댓글">${IC.cmt}</button><button class="abtn" data-act="fshare" data-id="${p.id}" aria-label="공유">${IC.send}</button>
+    ${adm?`<button class="abtn eye" data-act="fviews" data-id="${p.id}" aria-label="본 사람">${IC.eye}<span class="vcnt">·</span></button>`:''}</div>
+   <div class="plikes"></div>${p.caption?`<p class="pcap"><b>${esc(nm)}</b> ${esc(p.caption)}</p>`:''}
+   ${adm&&F.vw[p.id]?`<div class="pviews small">👁 ${F.vw[p.id].length?F.vw[p.id].map(v=>esc(v.name)).join(', '):'아직 본 사람이 없어요.'}</div>`:''}
+   <button class="cmlink hide" data-act="fcm" data-id="${p.id}"></button>
+   <div class="pcm ${F.cmOpen[p.id]?'':'hide'}">${cmListHTML(p.id)}</div>
+   <div class="cin"><input data-ci="${p.id}" maxlength="${CONFIG.COMMENT_MAX}" placeholder="댓글 달기..." autocomplete="off"><button class="pbtn" data-act="fcsend" data-id="${p.id}">게시</button></div></article>`; }
+function cmListHTML(id){ const l=F.cm[id], adm=me.role==='admin'; if(!l) return '<p class="small">불러오는 중...</p>';
+  return l.map(c=>`<div class="cmt"><b>${esc(c.name)}</b> ${esc(c.text)}${(adm||c.uid===me.uid)?` <button class="lnk" style="min-height:28px;padding:2px 6px" data-act="fcdel" data-id="${id}" data-c="${c.id}">삭제</button>`:''}</div>`).join('')||'<p class="small">첫 댓글을 남겨 보세요.</p>'; }
+/* 숫자·버튼 상태만 바꾸는 가벼운 갱신 (글 전체를 다시 그리지 않음) */
+function paintPost(id){ const el=$('#post_'+id); if(!el) return; const lk=F.lk[id]||{n:0,mine:false}, c=F.cc[id], ok=typeof c==='number';
+  const b=el.querySelector('.like'); if(b) b.classList.toggle('on',!!lk.mine);
+  const n=el.querySelector('.plikes'); if(n) n.textContent=ok?`좋아요 ${lk.n}개`:'';
+  const cl=el.querySelector('.cmlink'); if(cl){ const show=ok&&c>0; cl.classList.toggle('hide',!show); cl.textContent=show?(F.cmOpen[id]?'댓글 접기':`댓글 ${c}개 모두 보기`):''; }
+  const v=el.querySelector('.vcnt'); if(v) v.textContent=typeof F.vc[id]==='number'?F.vc[id]:'·'; }
+/* 구조가 바뀔 때(댓글 목록 열기·본 사람 목록)만 글 한 개를 다시 그림. 댓글 입력 중인 글은 입력 내용을 보존 */
+function refreshPost(id){ const p=F.posts.find(x=>x.id===id), el=$('#post_'+id); if(!p||!el) return; const inp=el.querySelector('[data-ci]'), keep=inp?inp.value:'', foc=inp&&document.activeElement===inp;
+  el.outerHTML=postHTML(p); const n=$('#post_'+id); observePhotos(n); if(viewIO&&n) viewIO.observe(n); const i2=n&&n.querySelector('[data-ci]'); if(i2&&keep){ i2.value=keep; if(foc) i2.focus(); } paintPost(id); }
+/* 글이 화면에 절반 이상 1초 보이면 "봤다"고 기록(거래처만) + 좋아요·댓글·조회 숫자를 가져옵니다 */
+function watchPosts(box){
+  if(!('IntersectionObserver' in window)){ F.posts.forEach(p=>loadCounts(p.id)); return; } if(viewIO) viewIO.disconnect(); const timers=new Map();
+  viewIO=new IntersectionObserver(es=>es.forEach(e=>{ const id=e.target.dataset.post;
+    if(e.isIntersecting){ loadCounts(id); if(me.role==='customer'&&!getViewed().has(id)&&!timers.has(id)) timers.set(id,setTimeout(()=>markViewed(id),1000)); }
+    else if(timers.has(id)){ clearTimeout(timers.get(id)); timers.delete(id); } }),{threshold:.5});
+  box.querySelectorAll('.post').forEach(el=>viewIO.observe(el)); }
+async function markViewed(id){ const s=getViewed(); s.add(id); try{ localStorage.setItem(viewedKey(),JSON.stringify([...s].slice(-500))); }catch(e){}
+  try{ await setDoc(doc(db,'feed',id,'views',me.uid),{ts:Date.now(),name:me.name,biz:me.id}); }catch(e){ /* 이미 기록되어 있으면 서버가 거절 — 정상 */ } }
+/* 좋아요: feed/{글}/likes/{내 UID} 문서 1개 = 좋아요 1개 (글 문서를 고치지 않으므로 거래처도 권한 문제 없이 누를 수 있음) */
+function loadCounts(id){ return F.lp[id]||(F.lp[id]=(async()=>{ F.lk[id]={n:0,mine:false}; let cc=0;
+  try{ const [c,l,m]=await Promise.all([getCountFromServer(collection(db,'feed',id,'comments')),getCountFromServer(collection(db,'feed',id,'likes')),getDoc(doc(db,'feed',id,'likes',me.uid))]);
+    cc=c.data().count; F.lk[id]={n:l.data().count,mine:m.exists()}; }catch(e){ console.error(e); }
+  F.cc[id]=cc;
+  if(me.role==='admin'){ try{ F.vc[id]=(await getCountFromServer(collection(db,'feed',id,'views'))).data().count; }catch(e){ F.vc[id]=0; } }
+  paintPost(id); sumViews(); })()); }
+function sumViews(){ const el=$('#vsum'); if(!el||me.role!=='admin') return; const t=Object.values(F.vc).reduce((a,v)=>a+(v||0),0); el.textContent=`불러온 ${F.posts.length}개 글 · 조회 합계 ${t}명 (글마다 1명 1회로 집계) · 눈 모양 숫자를 누르면 본 사람 이름이 나옵니다.`; }
+function popHeart(id){ const w=document.querySelector('#post_'+id+' .pwrap'); if(!w) return; w.classList.remove('pop'); void w.offsetWidth; w.classList.add('pop'); setTimeout(()=>w.classList.remove('pop'),750); }
+async function toggleLike(id){ await loadCounts(id); const st=F.lk[id]; if(!st||st.busy) return; st.busy=true; const was=st.mine;
+  st.mine=!was; st.n=Math.max(0,st.n+(was?-1:1)); paintPost(id); if(!was) popHeart(id);          // 먼저 화면에 반영(빠르게), 서버 저장 실패 시 되돌림
+  try{ const r=doc(db,'feed',id,'likes',me.uid); if(was) await deleteDoc(r); else await setDoc(r,{ts:Date.now(),name:me.name}); }
+  catch(e){ console.error(e); st.mine=was; st.n=Math.max(0,st.n+(was?1:-1)); paintPost(id); toast(e&&e.code==='permission-denied'?'좋아요 권한이 없습니다. 최신 firestore.rules 를 Firebase 에 게시했는지 확인해 주세요.':'좋아요를 처리하지 못했습니다.'); }
+  st.busy=false; }
+document.addEventListener('dblclick',e=>{ const w=e.target.closest&&e.target.closest('.pwrap'); if(!w) return; const id=w.closest('.post').dataset.post; if(F.lk[id]&&F.lk[id].mine) popHeart(id); else toggleLike(id); });
+async function loadComments(id){ try{ const s=await getDocs(query(collection(db,'feed',id,'comments'),orderBy('ts','asc'),limit(100))); F.cm[id]=s.docs.map(d=>Object.assign({},d.data(),{id:d.id})); F.cc[id]=F.cm[id].length; }catch(e){ console.error(e); F.cm[id]=[]; toast('댓글을 불러오지 못했습니다.'); } }
+async function toggleComments(id){ F.cmOpen[id]=!F.cmOpen[id]; refreshPost(id); if(F.cmOpen[id]&&!F.cm[id]){ await loadComments(id); refreshPost(id); } }
+async function sendComment(id){ const inp=document.querySelector(`[data-ci="${id}"]`), text=(inp?inp.value:'').trim(); if(!text) return; if(text.length>CONFIG.COMMENT_MAX) return toast('댓글이 너무 깁니다.');
+  const cid='c'+Date.now()+Math.random().toString(36).slice(2,5), c={uid:me.uid,name:me.name,text,ts:Date.now()};
+  try{ await setDoc(doc(db,'feed',id,'comments',cid),c); if(inp) inp.value=''; F.cmOpen[id]=true;
+    if(F.cm[id]) F.cm[id].push(Object.assign({id:cid},c)); else await loadComments(id); F.cc[id]=(F.cm[id]||[]).length; refreshPost(id); }
+  catch(e){ console.error(e); toast('댓글을 올리지 못했습니다.'); } }
+async function deleteComment(id,cid){ if(!confirm('댓글을 삭제할까요?')) return;
+  try{ await deleteDoc(doc(db,'feed',id,'comments',cid)); F.cm[id]=(F.cm[id]||[]).filter(c=>c.id!==cid); F.cc[id]=F.cm[id].length; refreshPost(id); }catch(e){ toast('삭제하지 못했습니다.'); } }
+async function showViewers(id){ if(F.vw[id]){ F.vw[id]=null; refreshPost(id); return; }
+  try{ const s=await getDocs(query(collection(db,'feed',id,'views'),orderBy('ts','desc'),limit(200))); F.vw[id]=s.docs.map(d=>d.data()); F.vc[id]=s.size; }catch(e){ toast('조회 목록을 불러오지 못했습니다.'); return; } refreshPost(id); sumViews(); }
+async function sharePost(id){ const p=F.posts.find(x=>x.id===id); if(!p) return; const url=location.origin+location.pathname+'#feed', text=`[${CONFIG.SHOP_NAME}] ${p.caption||'새 소식'}`;
+  if(navigator.share){ try{ await navigator.share({title:CONFIG.SHOP_NAME,text,url}); }catch(e){} } else copy(text+'\n'+url); }
+async function uploadPost(){ if(S.busy||!canPost()) return; const f=$('#fFile').files[0], cap=$('#fCap').value.trim(), er=$('#fErr'); if(!f){ er.textContent='사진을 선택해 주세요.'; return; }
+  const px=+$('#fPx').value||CONFIG.PHOTO_MAX_PX, ratio=$('#fRatio').value||'auto';
+  S.busy=true; const btn=$('#fPostBtn'); btn.disabled=true; btn.textContent='올리는 중...'; er.textContent='';
+  try{
+    if(!FB_OK||!db||!auth.currentUser) throw Object.assign(new Error('Firebase 로그인 상태를 확인할 수 없습니다.'),{code:'unauthenticated'});
+    if(me.role==='customer' && !DB.settings.customerPosting) throw Object.assign(new Error('현재 거래처 사진 등록이 꺼져 있습니다.'),{code:'permission-denied'});
+    const data=await compressImage(f,px), id='f'+Date.now()+Math.random().toString(36).slice(2,5), meta={id,ts:Date.now(),uid:me.uid,name:me.name,role:me.role,caption:cap,ratio};
+    /* 소식 문서와 사진 문서를 원자적으로 저장합니다. 하나라도 실패하면 모두 취소됩니다. */
+    const b=writeBatch(db); b.set(doc(db,'feed',id),meta); b.set(doc(db,'photos',id),{data,ts:meta.ts}); await b.commit();
+    photoCache.set(id,data); F.posts.unshift(meta); F.loaded=true; $('#fFile').value=''; $('#fCap').value=''; const pb=$('#fPrevBox'); if(pb) pb.classList.add('hide'); renderFeed(); toast('사진과 소식을 등록했습니다.');
+  }catch(x){ const detail=photoErr(x); console.error('[사진 소식 등록 실패]',x); const e2=$('#fErr'); if(e2) e2.textContent=detail; else toast(detail); }
+  S.busy=false; const b2=$('#fPostBtn'); if(b2){ b2.disabled=false; b2.textContent='올리기'; } }
+async function deletePost(id){ if(!confirm('이 글을 삭제할까요? (사진도 함께 삭제됩니다)')) return;
+  try{ if(me.role==='admin'){ const refs=[]; for(const sc of ['comments','views','likes']){ try{ (await getDocs(collection(db,'feed',id,sc))).docs.forEach(d=>refs.push(d.ref)); }catch(e){} }
+      for(let i=0;i<refs.length;i+=400){ const b=writeBatch(db); refs.slice(i,i+400).forEach(r=>b.delete(r)); await b.commit(); } }
+    const b=writeBatch(db); b.delete(doc(db,'feed',id)); b.delete(doc(db,'photos',id)); await b.commit();
+    F.posts=F.posts.filter(p=>p.id!==id); photoCache.delete(id); const el=$('#post_'+id); if(el) el.remove(); sumViews(); toast('삭제했습니다.');
+  }catch(e){ console.error(e); toast('삭제하지 못했습니다. 권한을 확인해 주세요.'); } }
+/* 상품 카드 등에서 <details> 를 열어 둔 상태를 화면 갱신 후에도 유지 */
+document.addEventListener('toggle',e=>{ const d=e.target; if(d&&d.dataset&&d.dataset.keep) S[d.dataset.keep]=d.open; },true);
+
+/* [로딩 화면 동작]  한 번 본 사람(같은 탭)은 건너뜀. 다시 보려면 브라우저를 닫고 새로 열기 */
+(function(){ const pl=$('#preloader'); if(!pl) return; let seen=false; try{ seen=sessionStorage.getItem('cf_intro_seen'); }catch(e){}
+  if(seen||matchMedia('(prefers-reduced-motion: reduce)').matches){ pl.classList.add('done'); return; }
+  const t0=performance.now(), n=$('#plN'), b=$('#plBar'); (function tick(t){ const k=Math.min(1,(t-t0)/CONFIG.LOADING_MS); n.textContent=Math.round(k*100); b.style.width=(k*100)+'%';
+    if(k<1) requestAnimationFrame(tick); else { setTimeout(()=>pl.classList.add('done'),250); try{ sessionStorage.setItem('cf_intro_seen','1'); }catch(e){} } })(t0); })();
+
+/* 시작: 로그인 상태를 Firebase 가 알려주면(enter) 화면을 그립니다 */
+S.view=viewFromHash(); if(S.view==='done') S.view='shop';
+render();                                                   // 먼저 "불러오는 중..." 표시
+if(FB_OK){ startInfo(); startTexts(); onAuthStateChanged(auth, enter); } else { S.ready=true; render(); }
+</script>
+</body>
+</html>

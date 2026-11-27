@@ -1,0 +1,176 @@
+// ===================================================================
+// firestore v7 (교회 전용)  ※ Firebase 콘솔 > Firestore > 규칙 에 통째로 붙여넣고 [게시] 하세요.
+// v6 에서 바뀐 곳 (검색어: [v7])
+//  [v7-1] customers 가입: 로그인 아이디(id)=연락처 숫자(9자 이상), 새 칸 regNo(등록번호·선택) / purpose(가입 용도·필수) 추가
+//  [v7-2] orders 주문: 할인(disc)·사용처(use/useD)·영수증(receipt) 검사, total = sub - disc + fee 계산 일치 검사
+//  나머지(products·settings·public·photos·feed 등)는 v6 그대로입니다.
+//  ※ 분류별 할인율(settings/main.catDiscount)·안내 문구(public/texts)·상품 리본 옵션(products.ribbon)은
+//    기존 규칙(관리자만 쓰기)으로 이미 처리되어 따로 고칠 곳이 없습니다.
+// ===================================================================
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{database}/documents {
+  function signedIn(){ return request.auth != null; }
+  function admin(){ return signedIn() && request.auth.token.email == 'admin@candyflower.app'; }
+  function customer(){
+   return signedIn()
+    && exists(/databases/$(database)/documents/customers/$(request.auth.uid))
+    && get(/databases/$(database)/documents/customers/$(request.auth.uid)).data.status == '승인';
+  }
+  function postingEnabled(){
+   return exists(/databases/$(database)/documents/settings/main)
+    && get(/databases/$(database)/documents/settings/main).data.customerPosting == true;
+  }
+  function isPostOwner(postId){
+   return signedIn()
+    && exists(/databases/$(database)/documents/feed/$(postId))
+    && get(/databases/$(database)/documents/feed/$(postId)).data.uid == request.auth.uid;
+  }
+
+  match /public/{id}{
+   allow read: if true;
+   allow write: if admin();
+  }
+
+  match /products/{id}{
+   allow read: if signedIn();
+   allow create, delete: if admin();
+   allow update: if admin()
+    || (customer()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stock'])
+        && request.resource.data.stock is number
+        && request.resource.data.stock >= 0
+        && request.resource.data.stock <= resource.data.stock);
+  }
+
+  match /settings/{id}{
+   allow read: if signedIn();
+   allow write: if admin();
+  }
+
+  match /customers/{uid}{
+   allow read: if admin() || (signedIn() && request.auth.uid == uid);
+   allow create: if admin()
+    || (signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['id','name','owner','phone','status','joined','regNo','purpose'])   // [v7-1] regNo·purpose 추가
+        && request.resource.data.id is string && request.resource.data.id.size() >= 9            // [v7-1] 연락처 숫자(유선 9자리도 허용)
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 100
+        && request.resource.data.owner is string && request.resource.data.owner.size() > 0 && request.resource.data.owner.size() <= 50
+        && request.resource.data.phone is string && request.resource.data.phone.size() >= 9 && request.resource.data.phone.size() <= 30
+        && request.resource.data.joined is string && request.resource.data.joined.size() > 0
+        && request.resource.data.regNo is string && request.resource.data.regNo.size() <= 20          // [v7-1] 등록번호: 선택(빈 글자 가능)
+        && request.resource.data.purpose is string && request.resource.data.purpose.size() > 0 && request.resource.data.purpose.size() <= 300   // [v7-1] 가입 용도: 필수
+        && request.resource.data.status == '승인대기');
+   allow update, delete: if admin();
+  }
+
+  match /orders/{id}{
+   allow read: if admin() || (customer() && resource.data.cid == request.auth.uid);
+   allow create: if customer()
+    && request.resource.data.cid == request.auth.uid
+    && request.resource.data.status == '접수'
+    && request.resource.data.lines is list && request.resource.data.lines.size() > 0
+    && request.resource.data.sub is number && request.resource.data.sub > 0
+    && request.resource.data.total is number && request.resource.data.total > 0
+    && request.resource.data.wish is string && request.resource.data.wish.size() >= 8
+    // [v7-2] 할인·합계 검사: 할인은 0 이상 정가 합계 이하, 최종 합계 = 정가 합계 - 할인 + 배송비
+    && request.resource.data.disc is number && request.resource.data.disc >= 0 && request.resource.data.disc <= request.resource.data.sub
+    && request.resource.data.fee is number && request.resource.data.fee >= 0
+    && request.resource.data.total == request.resource.data.sub - request.resource.data.disc + request.resource.data.fee
+    // [v7-2] 사용처 필수: 종류(30자 이내) + 상세(2~100자)
+    && request.resource.data.use is string && request.resource.data.use.size() > 0 && request.resource.data.use.size() <= 30
+    && request.resource.data.useD is string && request.resource.data.useD.size() >= 2 && request.resource.data.useD.size() <= 100
+    // [v7-2] 영수증 요청: 종류는 4가지 중 하나 (HTML 의 CONFIG.RECEIPT_TYPES 와 글자가 같아야 함)
+    && request.resource.data.receipt is map
+    && request.resource.data.receipt.type in ['필요없음','현금영수증','세금계산서·계산서','거래명세서']
+    && request.resource.data.receipt.no is string && request.resource.data.receipt.no.size() <= 30
+    && request.resource.data.receipt.mail is string && request.resource.data.receipt.mail.size() <= 100;
+   allow update: if admin()
+    || (customer()
+        && resource.data.cid == request.auth.uid
+        && resource.data.status == '접수'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && request.resource.data.status == '취소');
+   allow delete: if admin();
+  }
+
+  match /counters/{id}{
+   allow read, create, update: if admin() || customer();
+   allow delete: if admin();
+  }
+
+  match /photos/{id}{
+   allow read: if signedIn();
+   allow create: if request.resource.data.data is string
+    && request.resource.data.data.size() > 0
+    && request.resource.data.data.size() <= 200000
+    && request.resource.data.ts is number
+    && (admin()
+        || (customer()
+            && postingEnabled()
+            && existsAfter(/databases/$(database)/documents/feed/$(id))
+            && getAfter(/databases/$(database)/documents/feed/$(id)).data.uid == request.auth.uid));
+   allow update: if admin();
+   allow delete: if admin() || isPostOwner(id);
+  }
+
+  match /feed/{id}{
+   allow read: if signedIn();
+   allow create: if request.resource.data.id is string
+    && request.resource.data.ts is number
+    && request.resource.data.uid is string
+    && request.resource.data.name is string && request.resource.data.name.size() > 0
+    && request.resource.data.role is string
+    && request.resource.data.caption is string && request.resource.data.caption.size() <= 300
+    && (admin()
+        || (customer()
+            && postingEnabled()
+            && request.resource.data.uid == request.auth.uid
+            && request.resource.data.role == 'customer'
+            && request.resource.data.keys().hasOnly(['id','ts','uid','name','role','caption','ratio'])));
+   allow update: if admin();
+   allow delete: if admin() || (customer() && resource.data.uid == request.auth.uid);
+
+   match /likes/{likeId}{
+    allow read: if signedIn();
+    allow create: if signedIn()
+     && request.auth.uid == likeId
+     && request.resource.data.ts is number
+     && request.resource.data.name is string;
+    allow update: if false;
+    allow delete: if signedIn() && (request.auth.uid == likeId || isPostOwner(id));
+   }
+
+   match /comments/{commentId}{
+    allow read: if signedIn();
+    allow create: if signedIn()
+     && (admin() || customer())
+     && request.resource.data.uid == request.auth.uid
+     && request.resource.data.name is string && request.resource.data.name.size() > 0
+     && request.resource.data.text is string
+     && request.resource.data.text.size() > 0
+     && request.resource.data.text.size() <= 300
+     && request.resource.data.ts is number;
+    allow update: if false;
+    allow delete: if admin()
+     || (signedIn() && resource.data.uid == request.auth.uid)
+     || isPostOwner(id);
+   }
+
+   match /views/{viewerId}{
+    allow read: if admin();
+    allow create: if customer()
+     && viewerId == request.auth.uid
+     && request.resource.data.name is string
+     && request.resource.data.ts is number;
+    allow update: if false;
+    allow delete: if admin() || isPostOwner(id);
+   }
+  }
+
+  match /{document=**}{
+   allow read, write: if false;
+  }
+ }
+}
